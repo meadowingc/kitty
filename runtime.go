@@ -45,6 +45,7 @@ func run(ctx context.Context) error {
 	defer database.CloseDB()
 	router := http.NewServeMux()
 	router.Handle("/healthz", healthHandler(db))
+	router.HandleFunc("/internal/allow-domain", site.AllowDomain)
 	router.Handle("/", initRouter())
 	addr := os.Getenv("KITTY_HTTP_ADDR")
 	if addr == "" {
@@ -60,6 +61,10 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer geminiListener.Close()
+	workerCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); site.Workers(workerCtx) }()
+	defer func() { cancel(); <-done }()
 	return serve(ctx, httpListener, geminiListener, router)
 }
 
@@ -83,12 +88,12 @@ func serve(ctx context.Context, httpListener, geminiListener net.Listener, handl
 		if err != nil {
 			result = err
 		} else if ctx.Err() == nil {
-			result = errors.New("Gemini server stopped unexpectedly")
+			result = errors.New("the Gemini server stopped unexpectedly")
 		}
 		geminiDone = nil
 	}
 	stop()
-	log.Print("Draining HTTP, Gemini and accepted backlink work")
+	log.Print("Draining HTTP and Gemini")
 	// Do not close SQLite underneath an accepted request, even if shutdown takes longer than expected.
 	if err := server.Shutdown(context.Background()); err != nil {
 		result = errors.Join(result, err)
@@ -101,6 +106,5 @@ func serve(ctx context.Context, httpListener, geminiListener net.Listener, handl
 	if geminiDone != nil {
 		result = errors.Join(result, <-geminiDone)
 	}
-	site.WaitForBacklinks()
 	return result
 }

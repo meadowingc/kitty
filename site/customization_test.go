@@ -1,0 +1,110 @@
+package site
+
+import (
+	"kitty/database"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+func TestPortableSnippets(t *testing.T) {
+	src := database.NewSource("Demo")
+	src.Theme = "garden"
+	src.Lua, src.JavaScript = true, true
+	src.Script = "document.title = 'Hi'"
+	src.Snippets = map[string]string{"count": "return math.floor(site.post_count)", "greet": `return args.name:upper() .. ": " .. snippets.count()`}
+	add := func(title, typ, body string) *database.Revision {
+		r := &database.Revision{ID: uuid.NewString(), Path: strings.ToLower(title), Title: title, Type: typ, Body: body, Published: time.Now().UTC()}
+		src.Entries[r.ID] = &database.Entry{Live: r}
+		return r
+	}
+	add("Secret", "post", "hidden").Unlisted = true
+	post := add("Letter", "post", "First **post**")
+	post.Tags = []string{"travel"}
+	draft := *post
+	draft.Title = "PRIVATE"
+	src.Entries[post.ID].Draft = &draft
+	home := add("Welcome", "page", `<% local name="Hello" %><%= snippets.greet{name=name} %>
+
+<%= posts{tag="travel"} %>
+
+<% json_script({text="</script>",count=site.post_count}) %>`)
+	src.Home = home.ID
+	check := func(src database.Source, want string) {
+		t.Helper()
+		tree, err := build(src, nil, "https://example.com", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"html/index.html", "gemini/index.gmi"} {
+			got := string(tree[key])
+			if !strings.Contains(got, want) || !strings.Contains(got, "Letter") || strings.Contains(got, "PRIVATE") || strings.Contains(got, "Secret") {
+				t.Fatalf("%s: %s", key, got)
+			}
+		}
+		html := string(tree["html/index.html"])
+		if !strings.Contains(html, `"text":"\u003c/script\u003e"`) || !strings.Contains(html, "#eff5e8") || string(tree["html/assets/site.js"]) != src.Script {
+			t.Fatal(html)
+		}
+	}
+	check(src, "HELLO: 1")
+	add("Newest", "post", "New post")
+	files, err := sourceFiles(src, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs := fstest.MapFS{}
+	for k, v := range files {
+		fs[k] = &fstest.MapFile{Data: v}
+	}
+	recovered, _, err := readSource(fs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(recovered, "HELLO: 2")
+}
+
+func TestLimitedTemplates(t *testing.T) {
+	src := database.NewSource("Test")
+	src.Snippets = map[string]string{"loop": "return snippets.loop()"}
+	r := &database.Revision{Body: "one two <%= entry.word_count %>"}
+	const examples = "`<%= nope() %>`\n\n```lua\n<% nope() %>\n```\n"
+	got, _, err := expandLua(src, nil, r, examples+"<%%= literal %> <%= entry.word_count %> <%= '<' .. '%= stay literal' %>")
+	if err != nil || got != examples+"<%= literal %> 2 <%= stay literal" {
+		t.Fatal(got, err)
+	}
+	for _, body := range []string{`<% while true do end %>`, `<%= snippets.loop() %>`, `<% local x="ab" for i=1,30 do x=x..x end %>`, `<%= io.open("anything") %>`, `<%= require("os") %>`, `<%= load("return 1") %>`, `<%= invalid `} {
+		if _, _, err := expandLua(src, nil, r, body); err == nil {
+			t.Errorf("accepted %s", body)
+		}
+	}
+}
+
+func TestWikiRename(t *testing.T) {
+	src := database.NewSource("wiki")
+	target := &database.Revision{ID: "a", Title: "First title", Path: "first", Type: "post", Aliases: []string{"Alias"}}
+	next := *target
+	next.Title, next.Path = "New title", "new"
+	src.Entries["a"] = &database.Entry{Live: target, Draft: &next}
+	r := &database.Revision{ID: "b", Body: "[[First title#section|read it]] [[Alias]] [[first]] `[[first]]`\n\n```\n[[first]]\n```"}
+	draft := *r
+	draft.Body += "\n\nPrivate [[first]]"
+	src.Entries["b"] = &database.Entry{Live: r, Draft: &draft, Version: 4}
+	if err := promote(&src, "a", false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if r.Body != "[[New title#section|read it]] [[Alias]] [[new]] `[[first]]`\n\n```\n[[first]]\n```" || !strings.HasSuffix(draft.Body, "Private [[new]]") || src.Entries["b"].Version != 5 {
+		t.Fatal(r.Body, draft.Body)
+	}
+	idx := indexWiki(src)
+	if got := idx.render(src, r); !strings.Contains(got, "[read it](/new/#section)") || strings.Contains(got, "Private") {
+		t.Fatal(got)
+	}
+	next.Unlisted = true
+	if got := idx.render(src, r); strings.Contains(got, "/new/") {
+		t.Fatal(got)
+	}
+}

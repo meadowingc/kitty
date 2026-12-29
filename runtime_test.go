@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"kitty/database"
-	"kitty/site"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -21,7 +20,7 @@ func testDatabase(t *testing.T) *gorm.DB {
 	t.Setenv("KITTY_REQUIRE_DATABASE", "false")
 	database.CloseDB()
 	db := database.GetDB()
-	t.Cleanup(func() { site.WaitForBacklinks(); database.CloseDB() })
+	t.Cleanup(database.CloseDB)
 	return db
 }
 
@@ -57,35 +56,25 @@ func TestHealthRequiresWorkingDatabase(t *testing.T) {
 	}
 }
 
-func TestShutdownDrainsRequestsAndBacklinks(t *testing.T) {
+func TestShutdownDrainsRequestsAndBackupQueue(t *testing.T) {
 	db := testDatabase(t)
-	target := database.Post{Title: "target", Slug: "target"}
-	user := database.AdminUser{Username: "fixture"}
-	if err := db.Create(&user).Error; err != nil {
-		t.Fatal(err)
-	}
-	target.AdminUserID = user.ID
-	source := database.Post{AdminUserID: user.ID, Title: "source", Slug: "source"}
-	for _, post := range []*database.Post{&target, &source} {
-		if err := db.Create(post).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
 	requestEntered, requestRelease := make(chan struct{}), make(chan struct{})
 	workEntered, workRelease := make(chan struct{}), make(chan struct{})
-	if err := db.Callback().Create().Before("gorm:create").Register("hold_backlink", func(tx *gorm.DB) {
-		if tx.Statement.Table == "backlinks" {
+	if err := db.Callback().Create().Before("gorm:create").Register("hold_change", func(tx *gorm.DB) {
+		if tx.Statement.Table == "changes" {
 			close(workEntered)
 			<-workRelease
 		}
 	}); err != nil {
 		t.Fatal(err)
 	}
-	defer db.Callback().Create().Remove("hold_backlink")
+	defer db.Callback().Create().Remove("hold_change")
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		close(requestEntered)
 		<-requestRelease
-		site.UpdateBacklinksAsync(source.ID, "[target](/u/fixture/target)")
+		if err := database.Register(&database.User{Username: "fixture"}); err != nil {
+			t.Error(err)
+		}
 		w.Write([]byte("saved"))
 	})
 	httpListener, geminiListener := testListener(t), testListener(t)
@@ -113,7 +102,7 @@ func TestShutdownDrainsRequestsAndBacklinks(t *testing.T) {
 	<-workEntered
 	select {
 	case err := <-done:
-		t.Fatalf("shutdown abandoned backlinks: %v", err)
+		t.Fatalf("shutdown abandoned backup queue: %v", err)
 	case <-time.After(30 * time.Millisecond):
 	}
 	close(workRelease)
@@ -129,8 +118,8 @@ func TestShutdownDrainsRequestsAndBacklinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	var count int64
-	if err := db.Model(&database.Backlink{}).Where("source_post_id = ? AND target_post_id = ?", source.ID, target.ID).Count(&count).Error; err != nil || count != 1 {
-		t.Fatalf("accepted backlink was not persisted: %d %v", count, err)
+	if err := db.Model(&database.Change{}).Count(&count).Error; err != nil || count != 1 {
+		t.Fatalf("accepted backup was not persisted: %d %v", count, err)
 	}
 }
 

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 380" fill="none">
+  <defs>
+    <pattern id="grain" width="5" height="5" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".8" fill="#382c50" opacity=".17"/>
+    </pattern>
+    <path id="spark" d="M0-13Q1-1 10 0 1 1 0 13-1 1-10 0-1-1 0-13Z"/>
+    <path id="leaf" d="M0 0Q-34-13-27-44-4-38 0 0Z"/>
+  </defs>
+  <circle cx="282" cy="179" r="151" fill="#ffcc9c"/>
+  <circle cx="282" cy="179" r="151" fill="url(#grain)"/>
+  <ellipse cx="258" cy="338" rx="234" ry="13" fill="#8676ae" opacity=".23"/>
+  <g stroke="#302d44" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.3">
+    <path stroke-dasharray="4 8" stroke-width="2" d="M31 176C1 111 109 86 110 147C110 181 45 147 70 109Q96 72 143 80"/>
+    <path fill="#fffaf0" d="m100 66 112-28-56 76-13-29z"/>
+    <path fill="#a397df" d="m143 85-5 24 14-8 60-63z"/>
+    <path fill="#fffaf0" d="m156 114-9-23 65-53z"/>
+    <path stroke-width="2" d="m170 60 18-10m-32 15 7-2"/>
+    <g fill="#302d44" stroke="none">
+      <use href="#spark" x="74" y="38"/><use href="#spark" x="206" y="158"/>
+      <use href="#spark" x="447" y="111"/><use href="#spark" x="412" y="47"/>
+      <circle cx="233" cy="78" r="3"/><circle cx="435" cy="65" r="2.8"/>
+    </g>
+    <g fill="#fffaf0" stroke="none">
+      <use href="#spark" x="333" y="75"/><use href="#spark" x="180" y="138"/>
+      <circle cx="204" cy="104" r="3"/><circle cx="383" cy="98" r="4"/>
+    </g>
+    <!-- Sprigs behind the books -->
+    <g fill="#93b9a1">
+      <path d="M106 283q11-51-20-93m25 80q4-36 39-63m-52 71q-23-32-39-38"/>
+      <use href="#leaf" transform="translate(94 205) rotate(-12)"/>
+      <use href="#leaf" transform="translate(105 241) rotate(-34)"/>
+      <use href="#leaf" transform="translate(118 240) scale(-1 1) rotate(-25)"/>
+      <use href="#leaf" transform="translate(148 210) scale(-1 1) rotate(21)"/>
+      <use href="#leaf" transform="translate(68 246) rotate(-35)"/>
+    </g>
+    <path fill="#f4a077" d="M68 285h295q30 21 0 49H68q7-25 0-49Z"/>
+    <path fill="#ffefcf" d="M71 291h266q-6 20 0 37H71q5-18 0-37Z"/>
+    <path stroke-width="1.6" d="m79 300 116-1m-22 7h147m-240 11h210m-174-7h32"/>
+    <path fill="#b4a6ea" d="M115 238h291q-12 26 0 47H115c-31-1-31-47 0-47Z"/>
+    <path fill="#fff5db" d="M145 245h257q-6 16 0 33H145q-10-19 0-33Z"/>
+    <path stroke-width="1.6" d="m155 252 89 1m-71 7 148 1m-169 10 231-1m-118-17h126"/>
+    <path fill="#f38c69" d="M179 260h23v43l-11-10-12 10Z"/>
+    <!-- Tail -->
+    <path d="M337 206c120-60 145 47 101 87-21 19-30 8-46 21" stroke-width="29"/>
+    <path d="M404 201q15 3 26 11m17 27q3 10 0 18m-17 28-10 6" stroke-width="2" stroke="#66617b"/>
+    <!-- Cat and paws -->
+    <path fill="#302d44" d="M196 231q6-42 57-54 25-62 80-51c48 9 63 79 40 111H210Z"/>
+    <path fill="#302d44" d="m195 154 5-58q2-8 9-2l34 27q20-5 38 0l33-33q6-6 7 3l6 60c11 83-144 90-132 3Z"/>
+    <path fill="#ef9b85" d="m205 136 2-30 22 18m63-1 22-22 2 35"/>
+    <g fill="#fff8dd" stroke="none">
+      <ellipse cx="228" cy="161" rx="14" ry="16"/><ellipse cx="279" cy="160" rx="14" ry="16"/>
+    </g>
+    <g fill="#302d44" stroke="none">
+      <ellipse cx="224" cy="158" rx="7" ry="10"/><ellipse cx="275" cy="157" rx="7" ry="10"/>
+    </g>
+    <path stroke="#ffb192" stroke-width="1.5" fill="#ffb192" d="m248 175 10-1-5 5Z"/>
+    <path stroke="#fff5db" stroke-width="2" d="M253 180q-3 9-10 4m10-4q4 9 11 3m-50-4-43-7m41 14-42 5m124-14 47-9m-46 17 46 6"/>
+    <path stroke="#79718b" stroke-width="2" d="M320 199q-22 16-47 15m66-70q25 5 33 32m-20-17 9 12"/>
+    <path fill="#fff5df" d="M212 228q-7-16-25-11c-17 5-19 22 1 23h38q7-13-14-12Zm54 0q4-15 20-12c17 3 23 25 2 25h-32q-7-12 10-13Z"/>
+    <path stroke-width="2" d="M186 239q-2-6 2-9m8 10q-2-6 2-9m87 9q2-6-3-9m13 7q2-5-3-8"/>
+    <!-- A cup of tea -->
+    <path fill="#faf5e6" d="M40 282c-35-8-26 36 7 34l-2-10c-20 2-20-20-5-14Z"/>
+    <path fill="#f8cf68" d="M35 275h62q2 50-13 60H50q-15-10-15-60Z"/>
+    <ellipse cx="66" cy="275" rx="31" ry="6" fill="#fff9e5"/>
+    <path stroke-width="2" d="M44 276q23-6 44 0m-44 13q-1 9 3 17"/>
+    <use href="#spark" x="69" y="306" fill="#302d44" stroke="none"/>
+    <path stroke-width="2.5" d="M53 260c-14-20 9-18-8-38m26 43c-9-10 4-13-1-21"/>
+    <path d="M26 337h458m-364 7h71m191 0h32" stroke-width="2"/>
+  </g>
+</svg>

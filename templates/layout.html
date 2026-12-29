@@ -1,152 +1,62 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="csrf-token" content="{{ .Global.CSRFToken }}">
-    <link rel="stylesheet" href="/assets/css/main.css">
-    <link rel="icon"
-        href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>{{ .Global.DisplayEmoji }}</text></svg>">
-    <script src="https://mochi.meadow.cafe/reaper/meadow/embed/5.js" async></script> 
-    <title>{{.Global.DisplaySiteTitle}} - {{template "title" .}}</title>
-    {{if .Global.ViewingUser}}
-    <link rel="alternate" type="application/rss+xml" title="{{.Global.DisplaySiteTitle}} RSS" href="/u/{{ pathEscape .Global.ViewingUser.Username }}/feed.xml">
-    <link rel="archives" href="/u/{{ pathEscape .Global.ViewingUser.Username }}/archive">
-    {{end}}
-
-    {{block "styles" .}}{{end}}
-    {{if .Global.CustomCSS}}
-    <style type="text/css">{{.Global.CustomCSS}}</style>
-    {{end}}
-</head>
-
-<body>
-    <header>
-        {{if .Global.ViewingUser}}<a class="title" href="/u/{{ pathEscape .Global.ViewingUser.Username }}">{{else}}<a class="title" href="/">{{end}}
-            <h1>
-                <span style="font-size: 1.2em;">{{.Global.DisplayEmoji}}</span><span class="site-title-text"> {{.Global.DisplaySiteTitle}}</span>
-            </h1>
-        </a>
-        <nav class="nav-right">
-            {{if .Global.CurrentUser}}
-            <a href="/dashboard" class="nav-link-cozy">Dashboard</a>
-            <a href="/dashboard/settings" class="nav-link-cozy">Settings</a>
-            <form action="/logout" method="post" style="display: inline;">
-                {{ .Global.CSRFField }}
-                <button type="submit" class="btn-cozy-ghost">Logout</button>
-            </form>
-            {{else}}
-            <a href="/signin" class="btn-cozy-ghost">Sign In</a>
-            <a href="/signup" class="btn-cozy-ghost">Sign Up</a>
-            {{end}}
-        </nav>
-    </header>
-    {{if .Global.HeaderHTML}}
-    <div class="user-header-markdown">
-        {{.Global.HeaderHTML}}
-    </div>
-    {{end}}
-    {{/* Removed automatic visible RSS link; users can add their own via Header Markdown */}}
-
-    <main>
-        {{template "content" .}}
-    </main>
-
-    <footer style="padding:25px 0;">
-        <span id="footer-directive">
-            <div><small><i>This project is <a href="https://codeberg.org/meadowingc/kitty">open
-                            source</a>! Any contributions are welcome.</i></small>
-            </div>
-        </span>
-        <span>
-            <small>Made with ❤️ by <a target="_blank" href="https://meadow.cafe/">Meadow</a></small>
-        </span>
-        <br>
-        <br>
-        <span>
-            <small>
-                <a target="_blank" href="https://ko-fi.com/meadowingc"><svg id="Layer_1" data-name="Layer 1"
-                        xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-                        viewBox="0 0 504.36 504.36" width="2.1em" height="2.2em">
-                        <defs>
-                            <style>
-                                .cls-1 {
-                                    fill: #00b9fe;
-                                }
-
-                                .cls-2 {
-                                    fill: #fff;
-                                    stroke: #000;
-                                    stroke-linecap: round;
-                                    stroke-linejoin: round;
-                                    stroke-width: 1.14px;
-                                }
-
-                                .cls-3 {
-                                    fill: #ff5e5b;
-                                }
-
-                                .cls-4 {
-                                    fill: url(#linear-gradient);
-                                }
-                            </style>
-                            <linearGradient id="linear-gradient" x1="163.6" y1="2319.39" x2="216.72" y2="2482.47"
-                                gradientTransform="translate(4.26 -2219.68)" gradientUnits="userSpaceOnUse">
-                                <stop offset="0" stop-color="#ff4ea3" />
-                                <stop offset="1" stop-color="#ff5e5b" />
-                            </linearGradient>
-                        </defs>
-                        <title>ko-fi</title>
-                        <circle class="cls-1" cx="252.18" cy="252.18" r="252.18" />
-                        <g id="Layer_1-2" data-name="Layer 1-2">
-                            <g id="Layer_1-3" data-name="Layer 1-3">
-                                <path class="cls-2"
-                                    d="M380.19,276.5A196.26,196.26,0,0,1,352,277.78V185.62h19.2a38.37,38.37,0,0,1,32,15.36,45.65,45.65,0,0,1,10.24,29.44A42.87,42.87,0,0,1,380.19,276.5Zm79.37-64a83.86,83.86,0,0,0-37.13-57.61A98.23,98.23,0,0,0,366.11,137H84.49a16.37,16.37,0,0,0-14.08,15.36v3.84s-1.28,124.17,1.28,192a42.11,42.11,0,0,0,42.24,39.68s129.29,0,190.73-1.28h9c35.84-9,38.4-42.24,38.4-60.16C422.43,329,472.36,279.06,459.56,212.5Z" />
-                                <path class="cls-3"
-                                    d="M208.66,334.11c3.84,1.28,5.12,0,5.12,0s44.8-41,65.28-65.29c17.92-21.76,19.2-56.32-11.52-70.4s-56.32,15.36-56.32,15.36a50.44,50.44,0,0,0-70.41-7.68l-1.28,1.28c-15.36,16.64-10.24,44.8,1.28,60.16a771.87,771.87,0,0,0,65.29,64Z" />
-                                <path class="cls-4"
-                                    d="M211.22,335.39a4.75,4.75,0,0,0,3.84-1.28s44.8-41,65.28-65.29c17.92-21.76,19.2-56.32-11.52-70.4s-56.32,15.36-56.32,15.36a50.44,50.44,0,0,0-70.41-7.68l-1.28,1.28c-15.36,16.64-10.24,44.8,1.28,60.16a799.58,799.58,0,0,0,66.57,65.29C208.66,335.39,209.94,335.39,211.22,335.39Z" />
-                            </g>
-                        </g>
-                    </svg></a>
-            </small>
-        </span>
-    </footer>
-
-    <div id="cookie-banner"
-        style="display: none; position: fixed; bottom: 0; left:0; width: 100%; background-color: #f9ed69; padding: 20px 0; text-align: center;">
-        <p style="margin: 0; padding: 0; color: black;">
-            This website uses cookies for basic functionality (track your session so the platform knows who you are).
-            <br />
-            If you continue to use this site, you agree to the use of cookies, otherwise you should leave the site.
-        </p>
-
-        <div style="margin-top: 10px;">
-            <button id="accept-cookies" style="margin-right: 15px; padding: 10px;">Accept</button>
-            <button onclick="rejectCookies();" style="padding: 10px;">I don't want your cookies!</button>
-        </div>
-
-    </div>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="csrf-token" content="{{.Global.CSRFToken}}">
     <script>
-        (function () {
-            var acceptedCookies = localStorage.getItem('acceptedCookies');
-            if (!acceptedCookies) {
-                document.getElementById('cookie-banner').style.display = 'block';
-            }
-
-            document.getElementById('accept-cookies').onclick = function () {
-                localStorage.setItem('acceptedCookies', 'true');
-                document.getElementById('cookie-banner').style.display = 'none';
-            }
-        })()
-
-        function rejectCookies() {
-            document.body.innerHTML = '<h1 style="text-align: center; margin-top: 20%;">We\'re sad to see you go, but we respect your cookie choices. Have a cookie-free day!</h1>';
-        }
+      const modeKey = 'kitty-mode-{{if .Global.CurrentUser}}{{.Global.CurrentUser.ID}}{{end}}';
+      const systemDark = matchMedia('(prefers-color-scheme: dark)');
+      function applyMode(mode) {
+        document.documentElement.dataset.mode = ['light', 'dark'].includes(mode) ? mode : 'auto';
+        const dark = mode === 'dark' || (document.documentElement.dataset.mode === 'auto' && systemDark.matches);
+        document.documentElement.classList.toggle('dark', dark);
+        const picker = document.querySelector('#mode');
+        if (picker) picker.value = document.documentElement.dataset.mode;
+      }
+      systemDark.addEventListener('change', () => applyMode(document.documentElement.dataset.mode));
+      applyMode(document.cookie.split('; ').find(item => item.startsWith(modeKey+'='))?.split('=')[1]);
+      window.addEventListener('storage', e => { if (e.key === modeKey) applyMode(e.newValue); });
     </script>
-
-    {{block "scripts" .}}{{end}}
+    <title>{{template "title" .}} · Kitty</title>
+    <link rel="icon" href="/assets/kitty.svg">
+    <link rel="stylesheet" href="/assets/css/main.css">
+    <link rel="stylesheet" href="/assets/css/studio.css">
+</head>
+<body class="{{block "page" .}}{{end}}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead">
+  <div class="wrap bar">
+    <a class="brand" href="/"><img src="/assets/kitty.svg" alt="" width="40" height="40">Kitty</a>
+    {{if .Global.CurrentUser}}
+    <nav class="primary bar" aria-label="Workspace">
+        <a href="/dashboard" {{if or (eq .Global.Page "dashboard/dashboard") (eq .Global.Page "dashboard/editor")}}aria-current="page"{{end}}>{{template "icon" "pen"}}Writing</a>
+        {{if and (eq .Global.Page "dashboard/editor") .Data.Entry.Version}}
+        <a href="/dashboard/history?entry={{.Data.Current.ID}}" id="entryHistory">{{template "icon" "time"}}Entry history</a>
+        {{else}}
+        <a href="/dashboard/history" {{if eq .Global.Page "dashboard/history"}}aria-current="page"{{end}}>{{template "icon" "time"}}History</a>
+        {{end}}
+        <a href="/dashboard/settings" {{if eq .Global.Page "dashboard/settings"}}aria-current="page"{{end}}>{{template "icon" "settings"}}Settings</a>
+    </nav>
+    <button class="account quiet" popovertarget="account" aria-label="Account: {{.Global.CurrentUser.Username}}"><span>@{{.Global.CurrentUser.Username}}</span>{{template "icon" "down"}}</button>
+    <div id="account" popover>
+        <strong>@{{.Global.CurrentUser.Username}}</strong>
+        <a href="/dashboard/settings#account-settings">Account settings</a>
+        <form action="/logout" method="post">{{.Global.CSRFField}}<button class="quiet">Sign out</button></form>
+    </div>
+    {{else}}
+    <nav class="bar" aria-label="Account"><a href="/signin">Sign in</a><a class="button" href="/signup">Create account</a></nav>
+    {{end}}
+  </div>
+</header>
+<main class="wrap" id="main">{{template "content" .}}</main>
+<footer class="wrap bar">
+    <span>Kitty <span aria-hidden="true">·</span> Independent publishing</span>
+    <a href="/terms-and-conditions">Privacy and terms</a>
+    <a href="https://codeberg.org/meadowingc/kitty">Source {{template "icon" "out"}}</a>
+</footer>
+{{block "scripts" .}}{{end}}
 </body>
-
 </html>
+{{define "icon"}}<svg aria-hidden="true" class="icon" width="18" height="18"><use href="/assets/icons.svg#{{.}}"></use></svg>{{end}}
+{{define "art"}}<img class="illustration" src="/assets/reading.svg" width="520" height="380" alt="">{{end}}

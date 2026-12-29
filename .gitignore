@@ -3,6 +3,7 @@ guestbook
 config.yaml
 tmp/
 *.db*
+kitty-history/
 
 kitty
 

@@ -1,0 +1,53 @@
+{{define "title"}}History{{end}}
+{{define "content"}}
+<section class="desk">
+    <div class="page-head">
+        {{if .Data.EntryID}}<div class="bar"><a href="/dashboard/entry/{{.Data.EntryID}}">← Back to editor</a><a href="/dashboard/history">Site history</a></div>
+        <h1>History: {{or .Data.EntryTitle "Untitled"}}</h1>
+        {{else}}<h1>Site history</h1>{{end}}
+        <p>Kitty groups recent edits into snapshots. Restoring an entry replaces its draft, not the published version.</p>
+    </div>
+    {{if .Data.Site.BackupError}}
+    <p role="alert"><a href="/dashboard/settings#backups">Backup needs attention</a>: {{.Data.Site.BackupError}}</p>
+    {{else if and .Data.Pending .Data.Commits}}
+    <p class="notice" role="status">Recent site changes are saved and waiting for a snapshot. <a href="/dashboard/history{{if .Data.EntryID}}?entry={{.Data.EntryID}}{{end}}">Refresh history</a></p>
+    {{end}}
+    {{if .Data.Hash}}
+    <section class="snapshot stack">
+        <a href="/dashboard/history{{if .Data.EntryID}}?entry={{.Data.EntryID}}{{end}}">← All snapshots</a>
+        <h2>{{.Data.Selected}}</h2>
+        {{if .Data.EntryID}}
+        <code>{{.Data.File}}</code>
+        <pre>{{.Data.Body}}</pre>
+        <form method="post">
+            {{.Global.CSRFField}}<input type="hidden" name="hash" value="{{.Data.Hash}}">
+            <input type="hidden" name="file" value="{{.Data.File}}">
+            <input type="hidden" name="version" value="{{.Data.Version}}">
+            <button class="primary">Restore as draft</button>
+        </form>
+        {{end}}
+        {{if .Data.Files}}
+        <form method="post" class="stack">
+            {{.Global.CSRFField}}<input type="hidden" name="hash" value="{{.Data.Hash}}">
+            <label>Entry to restore
+                <select name="file">{{range .Data.Files}}<option value="{{.Path}}">{{.Label}}</option>{{end}}</select>
+            </label>
+            <button class="primary">Restore as draft</button>
+        </form>
+        {{end}}
+        {{if .Data.Lines}}<details><summary>Changes in this snapshot</summary>
+            <pre>{{range .Data.Lines}}<span class="{{.Class}}">{{.Text}}</span>{{end}}</pre>
+        </details>{{end}}
+    </section>
+    {{end}}
+    {{range .Data.Commits}}
+    <a class="revision bar" href="?commit={{.Hash}}{{if $.Data.EntryID}}&amp;entry={{$.Data.EntryID}}&amp;file={{.File}}{{end}}" {{if eq .Hash $.Data.Hash}}aria-current="page"{{end}}>
+        {{template "icon" "time"}}<strong>{{.Title}}</strong><time datetime="{{.Date.Format "2006-01-02T15:04:05Z07:00"}}">{{.Date.Format "2 Jan 2006, 15:04:05 MST"}}</time>{{template "icon" "arrow"}}
+    </a>
+    {{else}}
+    <div class="empty">{{template "art"}}<h2>Waiting for your first snapshot</h2>
+        <p>Snapshots appear here shortly after you save. <a href="/dashboard/history{{if .Data.EntryID}}?entry={{.Data.EntryID}}{{end}}">Refresh history</a> or <a href="/dashboard/settings#backups">check backup status</a>.</p>
+    </div>
+    {{end}}
+</section>
+{{end}}

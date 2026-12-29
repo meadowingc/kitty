@@ -1,0 +1,296 @@
+package site
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"io"
+	"kitty/constants"
+	"kitty/database"
+	"log"
+	"mime"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"path"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+func AppURL() string {
+	if raw := os.Getenv("KITTY_APP_URL"); raw != "" {
+		return strings.TrimRight(raw, "/")
+	}
+	if constants.DEBUG_MODE {
+		return "http://localhost:6835"
+	}
+	return constants.PUBLIC_URL
+}
+
+func suffix() string {
+	if h := os.Getenv("KITTY_SITE_SUFFIX"); h != "" {
+		return h
+	}
+	if constants.DEBUG_MODE {
+		return "localhost"
+	}
+	return "k.meadow.cafe"
+}
+
+func shortOrigin(s *database.Site) string {
+	base, _ := url.Parse(AppURL())
+	host := s.Handle + "." + suffix()
+	if port := base.Port(); port != "" {
+		host = net.JoinHostPort(host, port)
+	}
+	return base.Scheme + "://" + host
+}
+
+func Origin(s *database.Site) string {
+	if s.Domain != nil && s.Verified {
+		return "https://" + *s.Domain
+	}
+	return shortOrigin(s)
+}
+
+func HostRouter(app http.Handler) http.Handler {
+	base, err := url.Parse(AppURL())
+	if err != nil || base.Hostname() == "" || base.Path != "" || base.RawQuery != "" || base.User != nil || base.Fragment != "" || base.Scheme != "https" && !(constants.DEBUG_MODE && base.Scheme == "http") {
+		panic("invalid KITTY_APP_URL")
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := strings.ToLower(strings.TrimSuffix((&url.URL{Host: r.Host}).Hostname(), "."))
+		if host == base.Hostname() || constants.DEBUG_MODE && base.Hostname() == "localhost" && host == "127.0.0.1" {
+			app.ServeHTTP(w, r)
+			return
+		}
+		if r.Method != "GET" && r.Method != "HEAD" {
+			http.NotFound(w, r)
+			return
+		}
+		var s database.Site
+		q := database.GetDB().Select("id", "handle", "domain", "approved", "verified", "challenge")
+		if handle, ok := strings.CutSuffix(host, "."+suffix()); ok && database.ValidHandle(handle) {
+			q = q.Where("handle=?", handle)
+		} else {
+			q = q.Where("domain=? AND approved", host)
+		}
+		if q.First(&s).Error != nil {
+			http.NotFound(w, r)
+			return
+		}
+		if s.Domain != nil && host == *s.Domain {
+			if r.URL.Path == "/.well-known/kitty" {
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("Content-Type", "text/plain")
+				io.WriteString(w, s.Challenge)
+				return
+			}
+			if !s.Verified {
+				http.NotFound(w, r)
+				return
+			}
+		}
+		if s.Verified && s.Domain != nil && host != *s.Domain {
+			http.Redirect(w, r, Origin(&s)+r.URL.RequestURI(), http.StatusTemporaryRedirect)
+			return
+		}
+		name := "html" + r.URL.Path
+		if path.Ext(name) == "" {
+			if !strings.HasSuffix(name, "/") {
+				name += "/"
+			}
+			name += "index.html"
+		}
+		var file database.File
+		if database.GetDB().Where("site_id=? AND name=?", s.ID, name).First(&file).Error != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", mime.TypeByExtension(path.Ext(name)))
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Write(file.Data)
+	})
+}
+
+func AllowDomain(w http.ResponseWriter, r *http.Request) {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	var count int64
+	if r.Method != "GET" || !net.ParseIP(ip).IsLoopback() || r.Header.Get("X-Forwarded-For") != "" || database.GetDB().Model(&database.Site{}).Where("domain=? AND approved AND domain_checked>?", strings.ToLower(r.URL.Query().Get("domain")), time.Now().Add(-48*time.Hour)).Count(&count).Error != nil || count != 1 {
+		http.NotFound(w, r)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+type domainChecks struct {
+	txt       func(context.Context, string) ([]string, error)
+	ips       func(context.Context, string, string) ([]netip.Addr, error)
+	proxy     string
+	tlsConfig *tls.Config
+}
+
+func defaultChecks() domainChecks {
+	return domainChecks{txt: net.DefaultResolver.LookupTXT, ips: net.DefaultResolver.LookupNetIP, proxy: "127.0.0.1:443"}
+}
+
+func (d domainChecks) ownership(ctx context.Context, s database.Site) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	txt, err := d.txt(ctx, "_kitty."+*s.Domain+".")
+	if err != nil || !slices.Contains(txt, s.Challenge) {
+		return errors.New("TXT challenge not found; check DNS and retry")
+	}
+	addresses, err := d.ips(ctx, "ip", *s.Domain+".")
+	if err != nil || len(addresses) == 0 {
+		return errors.New("domain has no address; check DNS")
+	}
+	allowed := strings.Split(os.Getenv("KITTY_DOMAIN_IPS"), ",")
+	for _, ip := range addresses {
+		if !slices.Contains(allowed, ip.Unmap().String()) {
+			return errors.New("all A and AAAA records must point at the configured Kitty server")
+		}
+	}
+	return nil
+}
+
+// Only dial the operator's local TLS proxy. The domain selects SNI and Host,
+// never a network destination. Do not follow redirects to another service.
+func (d domainChecks) https(ctx context.Context, s database.Site) error {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", "https://"+*s.Domain+"/.well-known/kitty", nil)
+	if err != nil {
+		return err
+	}
+	tr := &http.Transport{TLSClientConfig: d.tlsConfig, DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", d.proxy)
+	}}
+	res, err := tr.RoundTrip(req)
+	if err != nil {
+		return errors.New("HTTPS not ready; check certificate provisioning and retry")
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, 128))
+	if err != nil || res.StatusCode != 200 || string(body) != s.Challenge {
+		return errors.New("HTTPS did not reach this site; check proxy routing")
+	}
+	return nil
+}
+
+func (d domainChecks) action(r *http.Request, s database.Site) error {
+	host := strings.ToLower(strings.TrimSpace(r.FormValue("domain")))
+	action := r.FormValue("action")
+	switch action {
+	case "connect":
+		if os.Getenv("KITTY_DOMAIN_IPS") == "" {
+			return errors.New("ask the operator to configure custom domain addresses")
+		}
+		app, _ := url.Parse(AppURL())
+		if s.Domain != nil || host == app.Hostname() || host == suffix() || strings.HasSuffix(host, "."+suffix()) || len(host) > 253 || !strings.Contains(host, ".") || net.ParseIP(host) != nil {
+			return errors.New("choose another domain")
+		}
+		for _, label := range strings.Split(host, ".") {
+			if label != "www" && !database.ValidHandle(label) {
+				return errors.New("invalid DNS label")
+			}
+		}
+		res := database.GetDB().Model(&s).Where("domain IS NULL").Updates(map[string]any{"domain": host, "challenge": uuid.NewString(), "domain_checked": time.Now().UTC(), "domain_error": ""})
+		if res.Error != nil || res.RowsAffected != 1 {
+			return errors.New("domain already in use or unavailable")
+		}
+		return nil
+	case "verify", "activate":
+		if s.Domain == nil {
+			return errors.New("no pending domain")
+		}
+		if err := d.ownership(r.Context(), s); err != nil {
+			return err
+		}
+		if action == "verify" {
+			return database.GetDB().Model(&s).Where("challenge=?", s.Challenge).Updates(map[string]any{"approved": true, "domain_checked": time.Now().UTC(), "domain_error": ""}).Error
+		}
+		if !s.Approved {
+			return errors.New("check DNS before activation")
+		}
+		if err := d.https(r.Context(), s); err != nil {
+			return err
+		}
+	case "disconnect":
+	default:
+		return errors.New("unknown domain action")
+	}
+	return change(s.UserID, func(tx *gorm.DB, current *database.Site) (string, bool, error) {
+		if current.Challenge != s.Challenge || current.Approved != s.Approved {
+			return "", false, database.ErrConflict
+		}
+		current.Verified = action == "activate"
+		current.DomainChecked = time.Now().UTC()
+		current.DomainError = ""
+		if !current.Verified {
+			current.Domain = nil
+			current.Approved = false
+			current.Challenge = ""
+		}
+		return "Change site address", true, nil
+	})
+}
+
+func (d domainChecks) recheck(ctx context.Context, s database.Site) error {
+	now := time.Now().UTC()
+	if s.Approved {
+		err := d.ownership(ctx, s)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err == nil {
+			return database.GetDB().Model(&s).Where("challenge=?", s.Challenge).Updates(map[string]any{"domain_checked": now, "domain_error": ""}).Error
+		}
+		if now.Sub(s.DomainChecked) < 48*time.Hour {
+			return database.GetDB().Model(&s).Where("challenge=?", s.Challenge).Update("domain_error", err.Error()).Error
+		}
+	} else if now.Sub(s.DomainChecked) < 7*24*time.Hour {
+		return nil
+	}
+	return change(s.UserID, func(tx *gorm.DB, current *database.Site) (string, bool, error) {
+		if current.Challenge != s.Challenge || !current.DomainChecked.Equal(s.DomainChecked) {
+			return "", false, database.ErrConflict
+		}
+		rebuild := current.Verified
+		current.Domain = nil
+		current.Approved, current.Verified = false, false
+		current.Challenge = ""
+		current.DomainError = "Domain released after DNS verification expired. Connect it again to retry."
+		return "", rebuild, nil
+	})
+}
+
+func domainWorker(ctx context.Context) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		var sites []database.Site
+		if err := database.GetDB().Omit("source").Where("domain IS NOT NULL AND domain_checked<?", time.Now().Add(-12*time.Hour)).Find(&sites).Error; err != nil {
+			log.Print(err)
+		}
+		for _, s := range sites {
+			if ctx.Err() != nil {
+				return
+			}
+			if err := defaultChecks().recheck(ctx, s); err != nil {
+				log.Printf("site %d domain: %v", s.ID, err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}

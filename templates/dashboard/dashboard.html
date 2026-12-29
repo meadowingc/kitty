@@ -1,276 +1,93 @@
-{{template "layout.html" .}}
-
-{{define "title"}}Dashboard{{end}}
-
-{{define "styles"}}
-<style>
-.dashboard-hero {
-  display:flex;
-  flex-direction:column;
-  gap:1rem;
-  margin:1.5em 0 0;
-}
-.dashboard-actions {
-  display:flex;
-  flex-wrap:wrap;
-  gap:.65rem;
-  align-items:center;
-}
-.dashboard-actions .btn-cozy,
-.dashboard-actions .btn-cozy-secondary,
-.dashboard-actions .btn-cozy-ghost {
-  padding:.55rem 1rem;
-  font-size:.8rem;
-}
-
-.dashboard-card {
-  padding:1.15rem 1.25rem .95rem;
-  border:1px solid var(--cozy-brown-100);
-  background:var(--cozy-warmwhite);
-  border-radius:1rem;
-  box-shadow:0 1px 4px -1px rgba(0,0,0,.06);
-}
-@media (prefers-color-scheme: dark) {
-  .dashboard-card {
-    background:var(--cozy-brown-800);
-    border-color:var(--cozy-brown-700);
-  }
-}
-
-/* Quick links presented as subtle inline pills */
-.quick-links {
-  list-style:none;
-  margin:.1rem 0 0;
-  padding:0;
-  display:flex;
-  flex-wrap:wrap;
-  gap:.4rem .55rem;
-  font-size:.6rem;
-}
-.quick-links a {
-  text-decoration:none;
-  font-weight:500;
-  color:var(--cozy-brown-800);
-  padding:.18rem .5rem;
-  border:1px solid var(--cozy-brown-100);
-  border-radius:.5rem;
-  background:var(--cozy-warmwhite);
-  transition:background-color .15s;
-}
-.quick-links a:hover {
-  background:var(--cozy-brown-100);
-  color:var(--cozy-orange-600);
-  text-decoration:none;
-}
-@media (prefers-color-scheme: dark) {
-  .quick-links a { color:var(--cozy-brown-50); background:var(--cozy-brown-800); border-color:var(--cozy-brown-700); }
-  .quick-links a:hover { background:var(--cozy-brown-700); color:var(--cozy-orange-400); }
-}
-
-.tab-shell {
-  margin-top: 1.2rem;
-}
-.tab-shell h2 {
-  margin:0 0 .75rem;
-  font-size:1.05rem;
-  letter-spacing:.5px;
-}
-.tab-content {
-  padding: 0 1.25rem .95rem;
-}
-.dashboard-lists-card {
-  margin-top:.75rem;
-  padding:1.1rem 1.15rem .9rem;
-}
-
-.dashboard-content-list {
-  list-style:none;
-  margin:0;
-  padding:0;
-  display:flex;
-  flex-direction:column;
-}
-.dashboard-content-list li {
-  display:flex;
-  flex-wrap:wrap;
-  gap:.55rem .75rem;
-  align-items:baseline;
-  padding:.55rem 0;
-  border-bottom:1px dashed var(--cozy-brown-200);
-  font-size:.85rem;
-}
-.dashboard-content-list li:last-child {
-  border-bottom:none;
-}
-.dashboard-content-list time {
-  font-family:monospace;
-  font-size:.65rem;
-  letter-spacing:.05em;
-  opacity:.7;
-  min-width:80px;
-  text-transform:uppercase;
-}
-.dashboard-content-list a.item-title {
-  font-weight:600;
-  text-decoration:none;
-  color:var(--cozy-brown-800);
-}
-.dashboard-content-list a.item-title:hover {
-  text-decoration:underline;
-  color:var(--cozy-orange-600);
-}
-
-.status-chip {
-  font-size:.55rem;
-  letter-spacing:.06em;
-  font-weight:600;
-  text-transform:uppercase;
-  padding:.2rem .45rem;
-  border-radius:.5rem;
-  background:var(--cozy-brown-100);
-  border:1px solid var(--cozy-brown-200);
-  color:var(--cozy-brown-700);
-}
-.status-chip.draft {
-  background:var(--cozy-orange-500);
-  border-color:var(--cozy-orange-500);
-  color:#fff;
-}
-
-@media (prefers-color-scheme: dark) {
-  .dashboard-content-list a.item-title { color:var(--cozy-brown-50); }
-  .dashboard-content-list a.item-title:hover { color:var(--cozy-orange-400); }
-  .dashboard-content-list li { border-bottom:1px dashed var(--cozy-brown-600); }
-  .dashboard-content-list time { opacity:.55; }
-  .status-chip {
-    background:var(--cozy-brown-800);
-    border-color:var(--cozy-brown-600);
-    color:var(--cozy-brown-200);
-  }
-}
-
-.empty-note {
-  font-size:.7rem;
-  opacity:.75;
-  margin:.5rem 0 0;
-}
-</style>
-{{end}}
-
+{{define "title"}}Writing{{end}}
 {{define "content"}}
-<section class="dashboard-card dashboard-hero">
-  <div class="dashboard-actions">
-    <a href="/dashboard/post/new" class="btn-cozy">New Post / Page</a>
-    <a href="/dashboard/settings" class="btn-cozy-secondary">Settings</a>
-    <a href="/u/{{ pathEscape .Global.CurrentUser.Username }}" target="_blank" class="btn-cozy-ghost" style="text-decoration:none;">Public Profile ↗</a>
-  </div>
-</section>
-
-<section class="dashboard-card tab-shell" style="padding: 0;">
-  <div class="tabs" role="tablist" aria-label="Content type" aria-orientation="horizontal" style="margin-bottom:.5rem;">
-    <button type="button"
-            class="tab-btn active"
-            data-tab="posts"
-            id="tab-btn-posts"
-            role="tab"
-            aria-selected="true"
-            aria-controls="tab-posts">
-        Posts ({{len .Data.Posts}})
-    </button>
-    <button type="button"
-            class="tab-btn"
-            data-tab="pages"
-            id="tab-btn-pages"
-            role="tab"
-            aria-selected="false"
-            aria-controls="tab-pages">
-        Pages ({{len .Data.Pages}})
-    </button>
-  </div>
-
-  <div class="tab-content">
-    <div id="tab-posts" class="tab-panel dashboard-lists-card" role="tabpanel" aria-labelledby="tab-btn-posts">
-      {{if .Data.Posts}}
-        <ul class="dashboard-content-list">
-          {{range .Data.Posts}}
-          <li>
-            <time datetime="{{.PublishedDate | dateFmt "2006-01-02"}}">{{.PublishedDate | dateFmt "Jan 02, 2006"}}</time>
-            <span style="flex:1 1 auto; min-width:180px;">
-              <a href="/dashboard/post/{{.ID}}" class="item-title">{{.Title}}</a>
-            </span>
-            {{if not .Published}}<span class="status-chip draft">Draft</span>{{end}}
-          </li>
-          {{end}}
-        </ul>
-      {{else}}
-        <p class="empty-note">No posts yet.</p>
-      {{end}}
+{{$site := .Data.Site}}
+<section class="desk">
+    <div class="page-head bar">
+        <div>
+            <h1>Your writing</h1>
+            {{if .Data.HasWebsite}}<a class="site-link" href="{{origin $site}}" target="_blank" rel="noopener">{{$site.Source.Title}} {{template "icon" "out"}}<span class="sr-only">View site</span></a>
+            {{else}}<span class="hint">{{origin $site}}</span>{{end}}
+        </div>
+        <a class="button primary" href="/dashboard/entry/new">{{template "icon" "plus"}}New entry</a>
     </div>
-
-    <div id="tab-pages" class="tab-panel dashboard-lists-card" style="display:none;" role="tabpanel" aria-labelledby="tab-btn-pages" aria-hidden="true">
-      {{if .Data.Pages}}
-        <ul class="dashboard-content-list">
-          {{range .Data.Pages}}
-          <li>
-            <time datetime="{{.PublishedDate | dateFmt "2006-01-02"}}">{{.PublishedDate | dateFmt "Jan 02, 2006"}}</time>
-            <span style="flex:1 1 auto; min-width:180px;">
-              <a href="/dashboard/post/{{.ID}}" class="item-title">{{.Title}}</a>
-            </span>
-            <span class="status-chip {{if not .Published}}draft{{end}}">Page{{if not .Published}} • Draft{{end}}</span>
-          </li>
-          {{end}}
-        </ul>
-      {{else}}
-        <p class="empty-note">No pages yet.</p>
-      {{end}}
+    {{if $site.BackupError}}<p role="alert"><a href="/dashboard/settings#backups">Backup needs attention</a>: {{$site.BackupError}}</p>{{end}}
+    {{if .Data.Entries}}
+    <div class="filters bar">
+        <div role="group" aria-label="Filter by status">
+            <button aria-pressed="true" data-filter="all">All</button>
+            <button aria-pressed="false" data-filter="draft">Drafts</button>
+            <button aria-pressed="false" data-filter="live">Published</button>
+            <button aria-pressed="false" data-filter="scheduled">Scheduled</button>
+            <button aria-pressed="false" data-filter="trash">Trash</button>
+        </div>
+        <label class="search">{{template "icon" "search"}}<input id="filter" type="search" aria-label="Search entries" placeholder="Search your writing"></label>
     </div>
-  </div>
+    <div class="entries">
+    {{range .Data.Entries}}
+        <div class="entry" data-body="{{.Current.Body}}" data-state="{{if .Trashed}}trash{{else}}all {{if .Draft}}draft {{end}}{{if .Live}}live {{end}}{{if .Scheduled}}scheduled{{end}}{{end}}" {{if .Trashed}}hidden{{end}}>
+            {{template "icon" "page"}}
+            <div>
+                {{if .Trashed}}<strong>{{or .Current.Title "Untitled"}}</strong>
+                {{else}}<a class="entry-title" href="/dashboard/entry/{{.Current.ID}}">{{or .Current.Title "Untitled"}}</a>{{end}}
+                <div class="meta"><span>{{.Current.Type}}</span> · Edited {{.Current.Updated.Format "2 Jan 2006"}}{{range .Current.Tags}} <span>#{{.}}</span>{{end}}</div>
+            </div>
+            {{if .Trashed}}
+            <form method="post" action="/dashboard/entry/{{.Current.ID}}">
+                {{$.Global.CSRFField}}<input type="hidden" name="version" value="{{.Version}}">
+                <button name="action" value="restore">Restore draft</button>
+            </form>
+            {{else}}
+            <div class="states">
+                {{if .Live}}<span class="badge live">{{if .Live.Unlisted}}Unlisted{{else}}Published{{end}}</span>{{end}}
+                {{if .Draft}}<span class="badge">{{if .Live}}Draft edits{{else}}Draft{{end}}</span>{{end}}
+                {{if .Scheduled}}<span class="badge scheduled">Scheduled {{.Scheduled.Published.Format "2 Jan 15:04 MST"}}</span>{{end}}
+            </div>
+            {{if .Live}}<a class="quiet button" href="{{origin $site}}/{{.Live.Path}}/" target="_blank" rel="noopener" aria-label="View live: {{.Live.Title}}">{{template "icon" "out"}}</a>{{end}}
+            {{end}}
+        </div>
+    {{end}}
+    </div>
+    <p class="empty-result" role="status" hidden></p>
+    {{if .Data.Missing}}<details class="unwritten"><summary>Unresolved wiki links ({{len .Data.Missing}})</summary>
+      <p>These names are missing, unlisted or ambiguous. Use a published path or start a new entry.</p>
+      {{range .Data.Missing}}<a class="button" href="/dashboard/entry/new?title={{.}}">{{template "icon" "plus"}}{{.}}</a>{{end}}
+    </details>{{end}}
+    {{else}}
+    <div class="empty">
+        {{template "art"}}
+        <h2>A blank page awaits</h2>
+        <p>Choose <strong>New entry</strong> and start typing. Drafts save automatically and stay private until you publish.</p>
+        <p><a href="/dashboard/entry/new?starter=welcome">Start with a welcome post</a> · <a href="/dashboard/settings#themes">Pick a theme</a></p>
+    </div>
+    {{end}}
 </section>
 {{end}}
-
 {{define "scripts"}}
 <script>
-  // Tabs
-  const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
-  function setActiveTab(target) {
-      tabButtons.forEach(b => {
-          const isActive = b.getAttribute('data-tab') === target;
-          b.classList.toggle('active', isActive);
-          b.setAttribute('aria-selected', isActive ? 'true' : 'false');
-          if (isActive) {
-              b.removeAttribute('tabindex');
-              b.focus();
-          } else {
-              b.setAttribute('tabindex', '-1');
-          }
-      });
-      document.querySelectorAll('.tab-panel').forEach(p => {
-          const isPanel = p.id === 'tab-' + target;
-          p.style.display = isPanel ? '' : 'none';
-          p.setAttribute('aria-hidden', isPanel ? 'false' : 'true');
-      });
-  }
-  tabButtons.forEach(btn => {
-      btn.addEventListener('click', () => setActiveTab(btn.getAttribute('data-tab')));
-  });
-  document.querySelector('[role="tablist"]').addEventListener('keydown', e => {
-      if (!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
-      e.preventDefault();
-      const currentIndex = tabButtons.findIndex(b => b.classList.contains('active'));
-      let nextIndex = currentIndex;
-      if (e.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabButtons.length;
-      if (e.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabButtons.length) % tabButtons.length;
-      if (e.key === 'Home') nextIndex = 0;
-      if (e.key === 'End') nextIndex = tabButtons.length - 1;
-      setActiveTab(tabButtons[nextIndex].getAttribute('data-tab'));
-  });
+const search = document.querySelector('#filter');
+if (search) {
+    const filters = document.querySelectorAll('[data-filter]');
+    const entries = document.querySelectorAll('.entry');
+    const empty = document.querySelector('.empty-result');
+    function filter() {
+        const term = search.value.trim().toLowerCase();
+        const state = document.querySelector('[aria-pressed=true]').dataset.filter;
+        let shown = 0;
+        for (const entry of entries) {
+            entry.hidden = !entry.dataset.state.split(' ').includes(state) ||
+                !(entry.textContent.toLowerCase().includes(term) || entry.dataset.body.toLowerCase().includes(term));
+            if (!entry.hidden) shown++;
+        }
+        empty.textContent = term ? 'No matching entries. Try another word or tag.' :
+            state === 'trash' ? 'Trash is empty.' : 'No entries in this view.';
+        empty.hidden = shown > 0;
+    }
+    filters.forEach(button => button.onclick = () => {
+        filters.forEach(item => item.setAttribute('aria-pressed', item === button));
+        filter();
+    });
+    search.oninput = filter;
+    filter();
+}
 </script>
 {{end}}
-</content>
-<task_progress>
-- [x] Analyze feedback
-- [x] Plan single-column refactor
-- [x] Implement consolidated layout
-- [x] Clean extraneous template closings
-- [ ] Final review & confirmation
-</task_progress>

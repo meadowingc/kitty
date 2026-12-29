@@ -1,0 +1,274 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"html"
+	"io/fs"
+	"kitty/database"
+	"kitty/site"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type fixture struct {
+	t       *testing.T
+	router  http.Handler
+	host    string
+	cookies map[string]*http.Cookie
+	token   string
+}
+
+func newFixture(t *testing.T) *fixture {
+	testDatabase(t)
+	t.Setenv("CSRF_AUTH_KEY", "disposable-application-test-key-32")
+	t.Setenv("KITTY_APP_URL", "https://app.example.org")
+	t.Setenv("KITTY_SITE_SUFFIX", "k.example.org")
+	t.Setenv("KITTY_INVITE", "")
+	return &fixture{t: t, router: initRouter(), host: "app.example.org", cookies: map[string]*http.Cookie{}}
+}
+
+func TestPublicationBoundaries(t *testing.T) {
+	f := newFixture(t)
+	f.signup("alice")
+	const host = "alice.k.example.org"
+	for _, path := range []string{"/", "/dashboard/settings", "/dashboard/history", "/dashboard/entry/new"} {
+		f.request(f.host, path, nil, 200)
+	}
+	f.request(f.host, "/u/alice", nil, 404)
+	f.request(host, "/dashboard", nil, 404)
+	path := "/dashboard/entry/" + uuid.NewString()
+	save := url.Values{"action": {"save"}, "version": {"0"}, "type": {"post"}, "title": {"First"}, "language": {"it"}, "tags": {"go, code"}, "body": {"Private work"}}
+	f.request(f.host, path, save, 200)
+	f.request(f.host, path, save, 409)
+	f.request(host, "/first/", nil, 404)
+	f.request(f.host, path, url.Values{"version": {"1"}, "action": {"publish"}}, 200)
+	save.Set("version", "2")
+	save.Set("body", "Secret draft")
+	f.request(f.host, path, save, 200)
+	for _, route := range []string{"/", "/feed.xml", "/archive/", "/tags/go/", "/first/"} {
+		html := f.request(host, route, nil, 200).Body.String()
+		if strings.Contains(html, "Secret draft") || !strings.Contains(html, "First") {
+			t.Fatal(route, html)
+		}
+	}
+	if !strings.Contains(f.request(f.host, strings.Replace(path, "entry", "preview", 1), nil, 200).Body.String(), "Secret draft") {
+		t.Fatal("missing private preview")
+	}
+	for _, kind := range []string{"source", "published"} {
+		body := f.request(f.host, "/dashboard/download/"+kind, nil, 200).Body.Bytes()
+		archive, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var draft bool
+		for _, file := range archive.File {
+			content, err := fs.ReadFile(archive, file.Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			draft = draft || bytes.Contains(content, []byte("Secret draft"))
+		}
+		if draft != (kind == "source") {
+			t.Fatalf("wrong draft visibility: %s", kind)
+		}
+	}
+	other := *f
+	f.signup("bob")
+	f.request(f.host, path, nil, 404)
+	f.request(f.host, "/dashboard/download/published", nil, 404)
+	bpath := "/dashboard/entry/" + uuid.NewString()
+	save.Set("version", "0")
+	save.Set("body", "[reference](https://alice.k.example.org/first/) ` [example](https://alice.k.example.org/first/) `")
+	f.request(f.host, bpath, save, 200)
+	f.request(f.host, bpath, url.Values{"action": {"publish"}, "version": {"1"}}, 200)
+	if !strings.Contains(f.request(host, "/first/", nil, 200).Body.String(), "https://bob.k.example.org/first/") {
+		t.Fatal("missing backlink")
+	}
+	f.request(f.host, bpath, url.Values{"action": {"unpublish"}, "version": {"2"}}, 200)
+	if strings.Contains(f.request(host, "/first/", nil, 200).Body.String(), "bob.k.example.org") {
+		t.Fatal("stale backlink")
+	}
+	other.request(other.host, path, url.Values{"version": {"3"}, "action": {"trash"}}, 200)
+	f.request(host, "/first/", nil, 404)
+}
+
+func (f *fixture) request(host, path string, form url.Values, status int) *httptest.ResponseRecorder {
+	f.t.Helper()
+	method, body := "GET", ""
+	if form != nil {
+		method, body = "POST", form.Encode()
+	}
+	r := httptest.NewRequest(method, "https://"+host+path, strings.NewReader(body))
+	if host == f.host {
+		for _, c := range f.cookies {
+			r.AddCookie(c)
+		}
+		r.Header.Set("X-CSRF-Token", f.token)
+		r.Header.Set("Referer", "https://"+host+"/")
+	}
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	f.router.ServeHTTP(w, r)
+	if w.Code != status {
+		f.t.Fatalf("%s %s%s: %d, want %d: %.240s", method, host, path, w.Code, status, w.Body.String())
+	}
+	if host == f.host {
+		for _, c := range w.Result().Cookies() {
+			f.cookies[c.Name] = c
+		}
+		if m := regexp.MustCompile(`name="csrf-token" content="([^"]+)"`).FindStringSubmatch(w.Body.String()); m != nil {
+			f.token = html.UnescapeString(m[1])
+		}
+	}
+	return w
+}
+
+func (f *fixture) signup(name string) {
+	f.t.Helper()
+	f.cookies = map[string]*http.Cookie{}
+	f.request(f.host, "/signup", nil, 200)
+	f.request(f.host, "/signup", url.Values{"username": {name}, "password": {"disposable-password"}}, 303)
+	f.request(f.host, "/dashboard", nil, 200)
+}
+
+func TestAccountBoundary(t *testing.T) {
+	f := newFixture(t)
+	f.request(f.host, "/signup", nil, 200)
+	f.token = ""
+	f.request(f.host, "/signup", url.Values{}, 403)
+	f.signup("alice")
+	f.request(f.host, "/dashboard/passkeys/password-login?disable=true", url.Values{}, 400)
+	f.request(f.host, "/dashboard/passkeys/register/begin", url.Values{}, 200)
+	cookies := f.cookies
+	f.cookies = make(map[string]*http.Cookie)
+	for k, v := range cookies {
+		f.cookies[k] = v
+	}
+	f.request(f.host, "/logout", url.Values{}, 303)
+	f.cookies = cookies
+	f.request(f.host, "/dashboard", nil, 303)
+	f.request(f.host, "/signin", url.Values{"username": {"alice"}, "password": {"disposable-password"}}, 303)
+	f.request(f.host, "/dashboard", nil, 200)
+	f.signup("bob")
+}
+
+func TestTemplatePublicationBoundary(t *testing.T) {
+	f := newFixture(t)
+	f.signup("river")
+	path := "/dashboard/entry/" + uuid.NewString()
+	f.request(f.host, "/dashboard/snippets", url.Values{"lua": {"on"}, "name": {"welcome"}, "code": {`return "Good morning"`}, "javascript": {"on"}, "script": {"document.title = 'Reader'"}}, 303)
+	f.request(f.host, path, url.Values{"version": {"0"}, "action": {"save"}, "type": {"post"}, "title": {"Morning"}, "body": {"<%= snippets.welcome() %>"}}, 200)
+	preview := f.request(f.host, strings.Replace(path, "entry", "preview", 1), nil, 200).Body.String()
+	if !strings.Contains(preview, "Good morning") || strings.Contains(preview, "site.js") {
+		t.Fatal("private preview must render Lua without author JavaScript")
+	}
+	f.request(f.host, path, url.Values{"action": {"publish"}, "version": {"1"}}, 200)
+	f.request(f.host, path, url.Values{"version": {"2"}, "action": {"save"}, "type": {"post"}, "title": {"Morning"}, "body": {"<%= snippets.missing() %>"}}, 200)
+	f.request(f.host, path, url.Values{"action": {"publish"}, "version": {"3"}}, 400)
+	if !strings.Contains(f.request("river.k.example.org", "/morning/", nil, 200).Body.String(), "Good morning") || !strings.Contains(f.request(f.host, path, nil, 200).Body.String(), "snippets.missing()") {
+		t.Fatal("failed build lost the live generation or draft")
+	}
+}
+
+func TestHistoryAndOfflineBackup(t *testing.T) {
+	f := newFixture(t)
+	t.Setenv("KITTY_HISTORY_DIR", t.TempDir())
+	t.Setenv("KITTY_GIT_HOSTS", "git.example.org")
+	f.signup("writer")
+	id := uuid.NewString()
+	path := "/dashboard/entry/" + id
+	f.request(f.host, path, url.Values{"action": {"save"}, "version": {"0"}, "title": {"Journal"}, "body": {"First text"}, "type": {"post"}}, 200)
+	f.request(f.host, path, url.Values{"action": {"publish"}, "version": {"1"}}, 200)
+	remote := url.Values{"remote": {"git@git.example.org:author/backup.git"}}
+	f.request(f.host, "/dashboard/backup", remote, 400)
+	remote.Set("ack", "on")
+	f.request(f.host, "/dashboard/backup", remote, 303)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); site.Workers(ctx) }()
+	defer func() { cancel(); <-done }()
+	var s database.Site
+	deadline := time.Now().Add(12 * time.Second)
+	for {
+		var count int64
+		if err := database.GetDB().Model(&database.Change{}).Count(&count).Error; err != nil {
+			t.Fatal(err)
+		}
+		if count == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("offline push blocked local checkpoints")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err := database.GetDB().First(&s).Error; err != nil || s.LastCommit == "" || s.LastPush != "" || s.BackupError == "" {
+		t.Fatal("incorrect backup status", err)
+	}
+	f.request(f.host, "/dashboard/backup", url.Values{"remote": {""}}, 303)
+	entryHistory := "/dashboard/history?entry=" + id
+	if got := f.request(f.host, entryHistory, nil, 200).Body.String(); !strings.Contains(got, "Published: Journal") || strings.Contains(got, "Create site") {
+		t.Fatal("entry history should only list revisions of this entry", got)
+	}
+	if got := f.request(f.host, entryHistory+"&file=entries%2Fjournal.md&commit="+s.LastCommit, nil, 200).Body.String(); !strings.Contains(got, "First text") {
+		t.Fatal("entry snapshot did not display the historical body")
+	}
+	result := f.request(f.host, "/dashboard/history?commit="+s.LastCommit, nil, 200)
+	if !strings.Contains(result.Body.String(), "entries/journal.md") || !strings.Contains(result.Body.String(), "Published: Journal") {
+		t.Fatal("missing historical revision")
+	}
+	f.request(f.host, path, url.Values{"action": {"save"}, "version": {"2"}, "title": {"Journal"}, "path": {"journal"}, "body": {"Later text"}, "type": {"post"}}, 200)
+	if !strings.Contains(f.request(f.host, "/dashboard/history", nil, 200).Body.String(), "waiting for a snapshot") {
+		t.Fatal("history does not distinguish saved drafts from completed snapshots")
+	}
+	f.request(f.host, path, url.Values{"action": {"publish"}, "version": {"3"}}, 200)
+	f.request(f.host, "/dashboard/history", url.Values{"hash": {s.LastCommit}, "file": {"entries/journal.md"}}, 303)
+	if !strings.Contains(f.request(f.host, path, nil, 200).Body.String(), "First text") || !strings.Contains(f.request("writer.k.example.org", "/journal/", nil, 200).Body.String(), "Later text") {
+		t.Fatal("history restore changed live content")
+	}
+}
+
+func TestScheduleAndVisibility(t *testing.T) {
+	f := newFixture(t)
+	f.signup("writer")
+	const host = "writer.k.example.org"
+	id := uuid.NewString()
+	path := "/dashboard/entry/" + id
+	save := url.Values{"action": {"save"}, "version": {"0"}, "title": {"Quiet"}, "type": {"post"}, "path": {"notes/quiet"}, "body": {"Private note"}, "tags": {"hidden"}, "discover": {"on"}, "unlisted": {"on"}}
+	f.request(f.host, path, save, 200)
+	f.request(f.host, path, url.Values{"action": {"schedule"}, "version": {"1"}, "at": {time.Now().Add(time.Hour).Format(time.RFC3339)}}, 200)
+	var scheduled database.Site
+	if err := database.GetDB().First(&scheduled).Error; err != nil || scheduled.NextPublish == nil || !scheduled.NextPublish.Equal(scheduled.Source.Entries[id].Scheduled.Published) {
+		t.Fatal("schedule missing from work queue", err)
+	}
+	f.request(host, "/notes/quiet/", nil, 404)
+	f.request(f.host, path, url.Values{"action": {"cancel"}, "version": {"2"}}, 200)
+	var s database.Site
+	if err := database.GetDB().First(&s).Error; err != nil || s.NextPublish != nil || s.Source.Entries[id].Scheduled != nil {
+		t.Fatal("schedule not cancelled", err)
+	}
+	f.request(f.host, path, url.Values{"action": {"publish"}, "version": {"3"}}, 200)
+	f.request(host, "/notes/quiet/", nil, 200)
+	f.request(host, "/tags/hidden/", nil, 404)
+	for _, p := range []string{"/", "/archive/", "/sitemap.xml", "/feed.xml"} {
+		if strings.Contains(strings.ToLower(f.request(host, p, nil, 200).Body.String()), "quiet") {
+			t.Fatal(p)
+		}
+	}
+	if strings.Contains(f.request(f.host, "/", nil, 200).Body.String(), "Quiet") {
+		t.Fatal("unlisted discovery")
+	}
+	f.request(f.host, path, url.Values{"action": {"trash"}, "version": {"4"}}, 200)
+	f.request(f.host, path, url.Values{"action": {"restore"}, "version": {"5"}}, 303)
+	f.request(host, "/notes/quiet/", nil, 404)
+	f.request(f.host, path, nil, 200)
+}

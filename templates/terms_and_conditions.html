@@ -1,21 +1,16 @@
-{{template "layout.html" .}}
-
 {{define "title"}}Terms and Conditions{{end}}
 
-{{define "nav-right"}}
-<a href="/admin">Dashboard</a>
-{{end}}
-
 {{define "content"}}
-<h3>Privacy and Terms of Use</h3>
+<article class="prose">
+<h1>Privacy and terms of use</h1>
 
 <p>
-    <i>{{.Global.SiteName}}</i> uses cookies to track who you are in the <code>/dashboard</code> pages, to know which
-    <i>{{.Global.SiteName}}</i> you own and prevent you from editing other users' data. We don't share this cookie information
-    with any other sites. We don't track no other information besides your account name and an encrypted version of your
-    password. We don't and will never sell/lend/exchange/peddle/auction nor in general give your data to anyone else. By
-    using the service you agree to cookies being used and the fact that we track basic information to allow site
-    functionality.
+    Kitty uses cookies for sign-in, form protection and your appearance preference, and browser storage
+    to recover unfinished edits. The host stores your account, password hash,
+    registered passkeys, writing, settings, uploaded images and local history.
+    Unlisted pages are public by URL. Source backups include drafts and trash.
+    Enabling a Git mirror sends source and history to the repository you choose.
+    Deleting your account does not erase copies in Git history or backups.
 </p>
 
 <p>
@@ -25,4 +20,5 @@
     contract, tort or otherwise, arising from, out of or in connection with the software or the use or other
     dealings in the software.
 </p>
+</article>
 {{end}}

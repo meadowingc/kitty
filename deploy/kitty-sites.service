@@ -1,0 +1,37 @@
+[Unit]
+Description=Kitty sites (fresh installation)
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/mnt/volume-hel1-1/kitty-sites
+AssertPathIsMountPoint=/mnt/volume-hel1-1
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=kitty-sites
+Group=kitty-sites
+WorkingDirectory=/opt/kitty-sites/current
+EnvironmentFile=/etc/kitty-sites/kitty.env
+ExecStartPre=/opt/kitty-sites/current/kitty check
+ExecStart=/opt/kitty-sites/current/kitty
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=120
+SendSIGKILL=no
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/mnt/volume-hel1-1/kitty-sites
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

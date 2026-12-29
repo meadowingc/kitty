@@ -33,7 +33,7 @@ func TestExistingDatabaseAndLiteralPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user := AdminUser{Username: "preserved"}
+	user := User{Username: "preserved"}
 	if err := db.Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestExistingDatabaseAndLiteralPath(t *testing.T) {
 	}
 	connection, _ = db.DB()
 	defer connection.Close()
-	var found AdminUser
+	var found User
 	if err := db.First(&found, user.ID).Error; err != nil || found.Username != user.Username {
 		t.Fatalf("existing row changed: %v", err)
 	}

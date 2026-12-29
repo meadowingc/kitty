@@ -1,0 +1,120 @@
+{{define "title"}}Write{{end}}
+{{define "page"}}editor{{end}}
+{{define "content"}}
+{{$r := .Data.Current}}
+{{$e := .Data.Entry}}
+<form id="writer" data-id="{{$r.ID}}" data-site="{{.Data.Site.Repository}}" data-version="{{$e.Version}}">
+    <div class="bar tools">
+        <div class="save-state">
+            <span class="badge" id="draft" {{if not $e.Draft}}hidden{{end}}>{{if $e.Live}}Draft edits{{else}}Draft{{end}}</span>
+            <output id="status" aria-live="polite">{{if $e.Version}}Saved{{else}}Autosave on{{end}}</output>
+            <button type="button" class="quiet" data-action="save" title="Save draft (Ctrl or ⌘ + S)">Save</button>
+        </div>
+        <button type="button" data-action="preview">{{template "icon" "eye"}}Preview</button>
+        <button type="button" data-action="publish" class="primary" {{if not $e.Draft}}disabled{{end}}>{{if $e.Live}}Publish changes{{else}}Publish{{end}}{{template "icon" "arrow"}}</button>
+    </div>
+    <p id="writerError" role="alert" hidden></p>
+    {{if $e.Live}}
+    <div class="notice bar"><strong>{{if $e.Live.Unlisted}}Unlisted · Live{{else}}Published{{end}}</strong>
+        <span>Edits stay private until you publish again.</span>
+        <a href="{{origin .Data.Site}}/{{$e.Live.Path}}/" target="_blank" rel="noopener">View live entry {{template "icon" "out"}}</a>
+    </div>
+    {{end}}
+    {{if $e.Scheduled}}<p class="notice">Scheduled for {{$e.Scheduled.Published.Format "2 Jan 2006, 15:04 MST"}}. Later edits are not included.</p>{{end}}
+    <div class="manuscript">
+        <textarea id="title" rows="1" name="title" placeholder="Untitled" aria-label="Title" autocomplete="off">{{$r.Title}}</textarea>
+        <div class="bar shortcuts">
+            <button type="button" class="quiet" id="imageButton">{{template "icon" "image"}}Image</button>
+            <button type="button" class="quiet" id="detailsButton">{{template "icon" "settings"}}Entry settings</button>
+            {{if .Data.Site.Source.Lua}}<button type="button" class="quiet" id="snippetsButton">{{template "icon" "plus"}}Snippet</button>{{end}}
+            <button type="button" class="quiet" id="focusMode" aria-pressed="false">{{template "icon" "focus"}}<span>Focus</span></button>
+        </div>
+        <textarea id="body" name="body" aria-label="Markdown" rows="16">{{$r.Body}}</textarea>
+        <div id="paper"></div>
+        <div id="wikiSuggestions" class="bar" hidden></div>
+        <output id="wikiWarning" class="hint" hidden></output>
+        <div class="bar paper-foot">
+            <span id="count"></span>
+            <button type="button" class="quiet" data-action="history">{{template "icon" "time"}}Entry history</button>
+            <button type="button" class="quiet" data-action="gemini">Preview Gemini {{template "icon" "out"}}</button>
+        </div>
+    </div>
+    <dialog id="details" aria-labelledby="details-title">
+        <div class="bar dialog-head"><h2 id="details-title">Entry settings</h2><button type="button" data-close>Done</button></div>
+        <div class="stack">
+            <p>Changes save to your draft automatically.</p>
+            <p id="detailsError" role="alert" hidden></p>
+            <label>Type <select name="type">{{range $type, $spec := .Data.Site.Source.Types}}<option value="{{$type}}" data-archive="{{$spec.Archive}}" {{if eq $type $r.Type}}selected{{end}}>{{$type}}{{if $spec.Archive}} · archive{{end}}{{if $spec.Feed}} · RSS{{end}}</option>{{end}}</select></label>
+            {{range $type,$spec:=.Data.Site.Source.Types}}{{if $spec.Fields}}
+            <div class="stack" data-fields="{{$type}}" {{if ne $type $r.Type}}hidden{{end}}>
+            {{range $name,$kind:=$spec.Fields}}
+              <label>{{$name}}<input type="{{$kind}}" name="field_{{$type}}_{{$name}}" {{if eq $kind "number"}}step="any"{{end}} {{if eq $type $r.Type}}value="{{index $r.Fields $name}}"{{end}}></label>
+            {{end}}</div>
+            {{end}}{{end}}
+            <label>Path <input name="path" placeholder="From title on publish" value="{{$r.Path}}" autocapitalize="none"><small>{{origin .Data.Site}}/<span id="pathExample">{{$r.Path}}</span></small></label>
+            <label>Tags <input name="tags" list="known" placeholder="Comma separated" value="{{join $r.Tags ", "}}"></label>
+            <label>Wiki link aliases<input name="aliases" value="{{join $r.Aliases ", "}}" placeholder="Other names, comma separated"></label>
+            <datalist id="known">{{range .Data.Tags}}<option>{{.}}</option>{{end}}</datalist>
+            <label><input name="unlisted" type="checkbox" {{if $r.Unlisted}}checked{{end}}> Unlisted (still accessible by URL and in exports)</label>
+            <label><input name="discover" type="checkbox" {{if $r.Discover}}checked{{end}}> Share on Kitty's community page</label>
+            <details {{if $e.Scheduled}}open{{end}}><summary>Schedule publication</summary>
+                <div class="stack">
+                    <label>Publish later (local time) <input type="datetime-local" id="when"></label>
+                    <button type="button" data-action="schedule">Schedule this version</button>
+                    {{if $e.Scheduled}}<button type="button" data-action="cancel">Cancel scheduled publication</button>{{end}}
+                </div>
+            </details>
+            <details><summary>Sharing and language</summary><div class="stack">
+                <label>Description <input name="description" value="{{$r.Description}}"></label>
+                <label>Image URL <input name="image" value="{{$r.Image}}"></label>
+                <label>Language <input name="language" value="{{$r.Language}}"></label>
+            </div></details>
+            <div class="bar">
+                {{if $e.Live}}<button type="button" data-action="unpublish">Unpublish</button>{{end}}
+                <button type="button" class="danger" data-action="trash">Move to trash</button>
+            </div>
+        </div>
+    </dialog>
+</form>
+{{if .Data.Site.Source.Lua}}
+<dialog id="snippetPicker" aria-labelledby="snippetTitle">
+    <div class="bar dialog-head"><h2 id="snippetTitle">Insert snippet</h2><button type="button" data-close>Close</button></div>
+    <div class="stack">
+        <button data-lua="posts{limit=5}">Recent posts</button>
+        <button data-lua="archive()">All posts</button>
+        <button data-lua="site.post_count">Post count</button>
+        <button data-lua="entry.word_count">Word count</button>
+        <button data-lua="entry.reading_time">Reading time in minutes</button>
+        {{range $name,$_:=.Data.Site.Source.Snippets}}<button data-lua="snippets.{{$name}}{}">{{$name}}</button>{{end}}
+    </div>
+</dialog>
+{{end}}
+<dialog id="images" aria-labelledby="images-title">
+    <div class="bar dialog-head"><h2 id="images-title">Insert image</h2><button type="button" data-close aria-label="Close">{{template "icon" "close"}}</button></div>
+    <div class="stack">
+        <label>Image description (alt text)<input id="alt" autofocus placeholder="What’s in the image?"></label>
+        {{if .Data.Uploads}}
+        <label>Upload a photo or screenshot
+            <input type="file" id="upload" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif">
+            <small>You can also paste or drop images into the editor. Only optimized copies are kept.</small>
+        </label>
+        <img id="thumbnail" hidden alt="">
+        <button class="primary" id="insertFile" hidden type="button">Insert file</button>
+        {{end}}
+        <label>External address <input type="url" id="external" placeholder="https://"></label>
+        <button id="useURL" type="button">Insert from URL</button>
+        <output id="progress" role="status"></output>
+    </div>
+    <div class="gallery">
+    {{range .Data.Site.Source.Media}}
+    <button type="button" data-image="/media/{{.}}"><img loading="lazy" src="/dashboard/media/{{.}}" width="96" alt="Reuse image"></button>
+    {{end}}
+    </div>
+</dialog>
+{{end}}
+{{define "scripts"}}
+<script>const wikiTargets = {{.Data.Wiki}}, missingLinks = {{.Data.Unresolved}};</script>
+<script src="/assets/js/overtype.min.js"></script>
+<script src="/assets/js/formatting.js"></script>
+<script src="/assets/js/editor.js"></script>
+{{end}}

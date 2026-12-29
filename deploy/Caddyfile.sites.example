@@ -1,0 +1,27 @@
+# Dedicated proxy example only. Do not install this catch-all on a shared host.
+{
+	on_demand_tls {
+		ask http://127.0.0.1:6835/internal/allow-domain
+	}
+}
+
+(kitty) {
+	respond /internal/* 404
+	reverse_proxy 127.0.0.1:6835
+}
+
+kitty.example.org {
+	import kitty
+}
+
+*.k.example.org {
+	tls /etc/caddy/kitty-wildcard.pem /etc/caddy/kitty-wildcard.key
+	import kitty
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	import kitty
+}

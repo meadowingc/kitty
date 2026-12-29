@@ -1,526 +1,250 @@
-{{template "layout.html" .}}
-
 {{define "title"}}Settings{{end}}
 
-{{define "styles"}}
-<style>
-/* Tabs styles */
-.settings-tabs {
-  display:flex;
-  gap:0;
-  border-bottom:2px solid var(--cozy-brown-200);
-  margin-bottom:1.5rem;
-  overflow-x:auto;
-  -webkit-overflow-scrolling:touch;
-  scrollbar-width:none;
-}
-.settings-tabs::-webkit-scrollbar {
-  display:none;
-}
-.settings-tabs button {
-  background:none;
-  border:none;
-  padding:.75rem 1.25rem;
-  font-size:.85rem;
-  font-weight:500;
-  cursor:pointer;
-  border-bottom:2px solid transparent;
-  margin-bottom:-2px;
-  color:var(--cozy-brown-600);
-  transition:all .15s ease;
-  white-space:nowrap;
-  flex-shrink:0;
-}
-.settings-tabs button:hover {
-  color:var(--cozy-brown-800);
-  background:var(--cozy-brown-50);
-}
-.settings-tabs button.active {
-  color:var(--cozy-brown-900);
-  border-bottom-color:var(--cozy-brown-700);
-}
-.tab-content {
-  display:none;
-}
-.tab-content.active {
-  display:block;
-}
-/* Mobile: smaller padding, allow scroll */
-@media (max-width: 600px) {
-  .settings-tabs {
-    margin-left:-1rem;
-    margin-right:-1rem;
-    padding-left:1rem;
-    padding-right:1rem;
-  }
-  .settings-tabs button {
-    padding:.6rem .9rem;
-    font-size:.8rem;
-  }
-}
-@media (prefers-color-scheme: dark) {
-  .settings-tabs {
-    border-bottom-color:var(--cozy-brown-600);
-  }
-  .settings-tabs button {
-    color:var(--cozy-brown-300);
-  }
-  .settings-tabs button:hover {
-    color:var(--cozy-brown-100);
-    background:var(--cozy-brown-700);
-  }
-  .settings-tabs button.active {
-    color:var(--cozy-brown-100);
-    border-bottom-color:var(--cozy-brown-300);
-  }
-}
-
-/* API inline helper styles */
-.api-inline {
-  font-size:.6rem;
-  display:flex;
-  flex-wrap:wrap;
-  align-items:center;
-  gap:.5rem .75rem;
-  margin:.35rem 0 .5rem;
-  background:var(--cozy-brown-50);
-  border:1px dashed var(--cozy-brown-200);
-  padding:.45rem .6rem;
-  border-radius:.6rem;
-}
-.api-inline code {
-  font-family:monospace;
-  font-size:.65rem;
-  background:none;
-  padding:0;
-  letter-spacing:.03em;
-}
-.api-inline button {
-  font-size:.55rem;
-  padding:.25rem .55rem;
-  border-radius:.5rem;
-  border:1px solid var(--cozy-brown-200);
-  background:var(--cozy-brown-100);
-  cursor:pointer;
-}
-.api-inline button:hover {
-  background:var(--cozy-brown-200);
-}
-@media (prefers-color-scheme: dark) {
-  .api-inline {
-    background:var(--cozy-brown-800);
-    border-color:var(--cozy-brown-600);
-  }
-  .api-inline button {
-    background:var(--cozy-brown-800);
-    border-color:var(--cozy-brown-600);
-    color:var(--cozy-brown-100);
-  }
-  .api-inline button:hover {
-    background:var(--cozy-brown-700);
-  }
-}
- /* Danger Zone styles */
- .danger-zone-card {
-   margin:2rem 0 1.5rem;
-   padding:1.1rem 1.25rem 1.25rem;
-   border:1px solid #f4c2c2;
-   background:#fff5f7;
-   border-radius:1rem;
-   box-shadow:0 1px 4px -1px rgba(0,0,0,0.05);
- }
- .danger-zone-card h4 {
-   margin:0;
-   font-size:1rem;
-   font-weight:600;
-   letter-spacing:.5px;
-   color:#d64a5b;
- }
- .danger-zone-card p {
-   margin:.4rem 0 1rem;
- }
- .danger-zone-card .btn-danger {
-   background:#d64a5b;
- }
- .danger-zone-card .btn-danger:hover {
-   background:#bf3e4d;
- }
- .danger-zone-card .btn-danger[disabled] {
-   opacity:.55;
-   cursor:not-allowed;
- }
- @media (prefers-color-scheme: dark) {
-   .danger-zone-card {
-     background:#4a3d32;
-     border-color:#8b5a5f;
-   }
-   .danger-zone-card h4 {
-     color:#ff8da1;
-   }
- }
-</style>
-{{end}}
-
 {{define "content"}}
-<h1>Blog Settings</h1>
-
-<div class="settings-shell" style="max-width:950px;">
-
-    <div class="settings-tabs">
-        <button type="button" class="tab-btn active" data-tab="general">General</button>
-        <button type="button" class="tab-btn" data-tab="appearance">Appearance</button>
-        <button type="button" class="tab-btn" data-tab="homepage">Homepage</button>
-        <button type="button" class="tab-btn" data-tab="data">Data</button>
-        <button type="button" class="tab-btn" data-tab="security">Security</button>
-        <button type="button" class="tab-btn" data-tab="danger">Danger Zone</button>
+{{$s := .Data.Site}}
+<div class="desk">
+<div class="page-head bar">
+    <h1>Settings</h1>
+    {{if .Data.HasWebsite}}<a class="site-link" href="{{origin $s}}" target="_blank" rel="noopener">View site {{template "icon" "out"}}</a>{{end}}
+</div>
+<div class="settings">
+<nav aria-label="Settings">
+    <a href="#site">{{template "icon" "pen"}}Site</a>
+    <a href="#themes">{{template "icon" "eye"}}Themes</a>
+    <a href="#types">{{template "icon" "page"}}Entry types</a>
+    <a href="#snippets">{{template "icon" "plus"}}Snippets</a>
+    <a href="#domains">{{template "icon" "world"}}Domains</a>
+    <a href="#backups">{{template "icon" "download"}}Backups</a>
+    <a href="#account-settings">{{template "icon" "key"}}Account</a>
+</nav>
+<div>
+<section id="site">
+<h2>Site details</h2>
+<form class="stack" method="post" action="/dashboard/settings">
+    {{.Global.CSRFField}}
+    <label>Title <input required name="title" value="{{$s.Source.Title}}"></label>
+    <label>Homepage <select name="home">
+        <option value="">Recent writing</option>
+        {{range $id, $e := $s.Source.Entries}}{{if and $e.Live (not $e.Live.Unlisted)}}
+        <option value="{{$id}}" {{if eq $id $s.Source.Home}}selected{{end}}>{{$e.Live.Title}}</option>
+        {{end}}{{end}}
+    </select></label>
+    <label>Header <textarea name="header" rows="3" placeholder="A short bio or links to other pages…">{{$s.Source.Header}}</textarea><small>Markdown shown at the top of every page.</small></label>
+    <label><input type="checkbox" name="backlinks" {{if $s.Source.Backlinks}}checked{{end}}> Show links from other entries</label>
+    <label><input type="checkbox" name="feed_summary" {{if $s.Source.FeedSummary}}checked{{end}}> Send only the description in RSS instead of the full entry</label>
+    <label><input type="checkbox" name="disable_rename" {{if $s.Source.DisableRename}}checked{{end}}> Keep original wiki link text when renaming entries</label>
+    <details><summary>Navigation links</summary>
+        <small>Select published entries to show next to Archive and RSS.</small>
+        {{range $id, $e := $s.Source.Entries}}{{if and $e.Live (not $e.Live.Unlisted)}}
+        <label><input name="nav" type="checkbox" value="{{$id}}" {{if contains $s.Source.Nav $id}}checked{{end}}>{{$e.Live.Title}}</label>
+        {{end}}{{end}}
+    </details>
+    <h2 id="themes">Site theme</h2>
+    <p>Choose a look for readers. Preview a sample before publishing.</p>
+    <div class="theme-grid" role="radiogroup" aria-labelledby="themes">
+        {{range .Data.Themes}}
+        <label class="theme-card">
+            <span><iframe sandbox loading="lazy" title="{{.Name}} sample" aria-hidden="true" tabindex="-1" src="/dashboard/theme/{{.ID}}"></iframe></span>
+            <input type="radio" name="theme" value="{{.ID}}" {{if eq (or $s.Source.Theme "paper") .ID}}checked{{end}}> {{.Name}}
+        </label>
+        {{end}}
     </div>
-
-    <form method="post" style="margin:0;">
-        {{ .Global.CSRFField }}
-
-        <!-- General Tab -->
-        <div class="tab-content active" data-tab="general">
-            <div class="meta-card" style="margin:0 0 1.25rem;">
-                <div class="meta-section-heading">
-                    <h4>Info & Tips</h4>
-                </div>
-                <div class="field" style="font-size:.8rem; line-height:1.45;">
-                    <p style="margin:.4rem 0;">
-                        To add an RSS link to your header/navigation, include markdown like:
-                        <code>[RSS](/u/{{ pathEscape .Data.User.Username }}/feed.xml)</code> in the Header Markdown field.
-                    </p>
-                    <p style="margin:.4rem 0;">
-                        Absolute URL:
-                        <code>{{.Global.PublicURL}}/u/{{ pathEscape .Data.User.Username }}/feed.xml</code>
-                    </p>
-                    <p style="margin:.4rem 0;">
-                        The header markdown renders above all posts/pages.
-                    </p>
-                    <p style="margin:.4rem 0;">
-                        Shortcodes you can embed in Header Markdown or any Post/Page body:
-                    </p>
-                    <ul style="margin:.4rem 0 .6rem 1.1rem; padding:0; font-size:.75rem;">
-                        <li><code>{posts}</code> - list latest 10 posts.</li>
-                        <li><code>{posts:5}</code> - list latest 5 posts.</li>
-                        <li><code>{posts:tag=tech}</code> - list latest 10 posts tagged <code>tech</code>.</li>
-                        <li><code>{posts:25:tag=go}</code> - list latest 25 posts tagged <code>go</code>.</li>
-                        <li><code>{archive}</code> - full archive grouped by year (also available at <code>/u/{{ pathEscape .Data.User.Username }}/archive</code>).</li>
-                    </ul>
-                    <p style="margin:.4rem 0;">
-                        Add an archive link manually, e.g. <code>[Archive](/u/{{ pathEscape .Data.User.Username }}/archive)</code>.
-                    </p>
-                </div>
-            </div>
-
-            <div class="meta-card" style="margin:0 0 1.25rem;">
-                <div class="meta-section-heading">
-                    <h4>General Settings</h4>
-                </div>
-                <div class="field" style="margin-bottom:1em;">
-                    <label for="emoji" class="form-label-sm">Site Emoji (optional)</label>
-                    <input type="text" id="emoji" name="emoji" maxlength="16"
-                            value="{{.Data.User.Emoji}}" class="input-cozy-sm" placeholder="e.g. 😺">
-                    <div class="form-hint">For this to work properly please use a single emoji! Defaults to 😺 if empty.</div>
-                </div>
-
-                <div class="field" style="margin-bottom:1em;">
-                    <label for="blogTitle" class="form-label-sm">Blog Title (optional)</label>
-                    <input type="text" id="blogTitle" name="blogTitle" maxlength="120"
-                            value="{{.Data.User.BlogTitle}}" class="input-cozy-sm" placeholder="Defaults to username">
-                    <div class="form-hint">If empty, your username is used.</div>
-                </div>
-
-                <div class="field" style="margin-bottom:1em;">
-                    <label for="headerMarkdown" class="form-label-sm">Header Markdown (optional)</label>
-                    <textarea id="headerMarkdown" name="headerMarkdown" rows="8"
-                                class="input-cozy-sm"
-                                style="font-family:monospace; resize:vertical;"
-                                placeholder="Appears above all posts/pages">{{.Data.User.HeaderMarkdown}}</textarea>
-                    <div class="form-hint">Supports basic markdown. Max 8000 chars.</div>
-                </div>
-
-                <div class="field">
-                    <label style="display:flex; align-items:center; gap:.5rem; cursor:pointer;">
-                        <input type="checkbox" id="showBacklinks" name="showBacklinks" 
-                               {{if .Data.User.ShowBacklinks}}checked{{end}}>
-                        <span class="form-label-sm" style="margin:0;">Show backlinks on my posts</span>
-                    </label>
-                    <div class="form-hint">When enabled, posts that link to your content will be listed at the bottom of each post.</div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Appearance Tab -->
-        <div class="tab-content" data-tab="appearance">
-            <div class="meta-card" style="margin:0 0 1.25rem;">
-                <div class="meta-section-heading">
-                    <h4>Custom CSS</h4>
-                </div>
-                <div class="field" style="font-size:.8rem; line-height:1.45; margin-bottom:1em;">
-                    <p style="margin:.4rem 0;">
-                        Add custom CSS to style your public blog pages. This CSS will be applied to all your public pages (posts, archive, tag pages, etc.).
-                    </p>
-                    <p style="margin:.4rem 0;">
-                        <strong>Note:</strong> JavaScript is not allowed for security reasons. Only CSS will be applied.
-                    </p>
-                </div>
-                <div class="field" style="margin-bottom:1em;">
-                    <label for="customCSS" class="form-label-sm">Site Custom CSS (optional)</label>
-                    <textarea id="customCSS" name="customCSS" rows="16"
-                                class="input-cozy-sm"
-                                style="font-family:monospace; resize:vertical; font-size:.8rem;"
-                                placeholder="/* Your custom CSS here */&#10;body { }&#10;.post-content { }&#10;h1, h2, h3 { }&#10;a { }">{{.Data.User.CustomCSS}}</textarea>
-                    <div class="form-hint">Max 50,000 characters. Applied only to your public blog pages.</div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Homepage Tab -->
-        <div class="tab-content" data-tab="homepage">
-            <div class="meta-card" style="margin:0 0 1.25rem;">
-                <div class="meta-section-heading">
-                    <h4>Homepage</h4>
-                </div>
-                <div class="form-hint">
-                    Select a published Page to show it instead of the post listing at
-                    <code>/u/{{.Data.User.Username}}</code>.
-                </div>
-                <div class="post-details-columns">
-                    <div class="col">
-                        <div class="field">
-                            <select id="homePagePostID" name="homePagePostID" class="input-cozy-sm">
-                                <option value="">-- Recent posts listing --</option>
-                                {{range .Data.Pages}}
-                                <option value="{{.ID}}" {{if uintPtrEq .ID $.Data.User.HomePagePostID}}selected{{end}}>
-                                    {{.Title}}
-                                </option>
-                                {{end}}
-                            </select>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Data Tab -->
-        <div class="tab-content" data-tab="data">
-            <div class="meta-card" style="margin:0 0 1.25rem;">
-                <div class="meta-section-heading">
-                    <h4>Data Management</h4>
-                </div>
-                <div class="field" style="margin-bottom:1em;">
-                    <label class="form-label-sm">Import Posts</label>
-                    <div style="display:flex; gap:.5rem; align-items:center; margin-top:.5rem;">
-                        <a href="/dashboard/import" class="btn-cozy-secondary" style="text-decoration:none;line-height: 100%;">Import Posts</a>
-                    </div>
-                    <div class="form-hint">Import posts from JSON, RSS feeds, or other sources.</div>
-                </div>
-                
-                <div class="field" style="margin-bottom:1em;">
-                    <label class="form-label-sm">Export Posts</label>
-                    <div style="display:flex; gap:.5rem; align-items:center; margin-top:.5rem;">
-                        <button id="downloadPostsBtn" class="btn-cozy-secondary" type="button" style="line-height: 100%;">Export All Posts (JSON)</button>
-                    </div>
-                    <div class="form-hint">Download all your posts and pages as a JSON file for backup or migration.</div>
-                </div>
-
-                <div class="field" style="margin-bottom:2rem;">
-                    <label class="form-label-sm">API Access</label>
-                    <div class="api-inline" aria-label="API endpoint" style="margin-top:.5rem;">
-                        <strong style="font-size:.6rem; letter-spacing:.05em; text-transform:uppercase; opacity:.75;">GET</strong>
-                        <code>/api/v1/get-user-posts-messages/{{.Data.User.ID}}</code>
-                        <button id="copyApiBtn" type="button" aria-label="Copy endpoint">Copy</button>
-                        <a href="/api/v1/get-user-posts-messages/{{.Data.User.ID}}" target="_blank" class="btn-cozy-ghost" style="font-size:.55rem; text-decoration:none; padding:.25rem .55rem;">Open ↗</a>
-                    </div>
-                    <div class="form-hint">API endpoint to programmatically access all your posts and pages data.</div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Save Button (appears in all tabs) -->
-        <div class="post-editor-actions" style="display:flex; gap:.5rem; flex-wrap:wrap; margin:1.5rem 0 2rem;">
-            <a href="/dashboard" class="btn-cozy-secondary" style="text-decoration:none;line-height:100%;">&#8592; Back</a>
-            <button type="submit" class="btn-cozy">Save Settings</button>
-            <a href="/u/{{ pathEscape .Data.User.Username }}" target="_blank" class="btn-cozy-ghost" style="text-decoration:none;">
-                View Public Site
-            </a>
-        </div>
-    </form>
-
-    <!-- Security Tab (outside main form; uses JS + WebAuthn) -->
-    <div class="tab-content" data-tab="security">
-        <div class="meta-card" style="margin:0 0 1.25rem;">
-            <div class="meta-section-heading">
-                <h4>Passkeys</h4>
-            </div>
-            <p class="form-hint" style="font-size:.6rem; max-width:560px;">
-                Passkeys let you sign in without a password using your device's biometrics,
-                PIN, or a security key. They are phishing-resistant and more secure than passwords.
-                You can register more than one (e.g. a laptop and a phone).
-            </p>
-
-            <div style="display:flex; gap:.6rem; align-items:flex-end; flex-wrap:wrap; margin:1rem 0;">
-                <div class="field" style="margin:0;">
-                    <label for="passkeyName" class="form-label-sm">Passkey name</label>
-                    <input id="passkeyName" type="text" placeholder="e.g. My Laptop"
-                           autocomplete="off" class="input-cozy-sm" style="max-width:260px;">
-                </div>
-                <button id="addPasskeyBtn" type="button" class="btn-cozy">Add a passkey</button>
-            </div>
-            <div id="passkeyMsg" class="form-hint" style="font-size:.6rem; min-height:1em;"></div>
-
-            <ul id="passkeyList" style="list-style:none; padding:0; margin:1rem 0 0;"></ul>
-            <div id="passkeyEmpty" class="form-hint" style="font-size:.6rem; display:none;">
-                No passkeys registered yet.
-            </div>
-
-            <div id="passwordLoginRow" style="margin-top:1.25rem; padding-top:1rem; border-top:1px solid var(--cozy-brown-100);">
-                <label style="display:flex; align-items:flex-start; gap:.6rem; cursor:pointer;">
-                    <input id="disablePasswordLogin" type="checkbox" style="margin-top:.2rem;">
-                    <span>
-                        <strong style="font-size:.7rem;">Require a passkey to sign in</strong>
-                        <div class="form-hint" style="font-size:.6rem; max-width:520px;">
-                            Disables username + password login for your account. You'll only be able to
-                            sign in with a registered passkey. You must have at least one passkey to enable this.
-                        </div>
-                    </span>
-                </label>
-            </div>
-        </div>
+    <div class="style-controls">
+        <label>Layout<select name="layout"><option value="">Classic</option><option value="centered" {{if eq $s.Source.Layout "centered"}}selected{{end}}>Centered</option><option value="sidebar" {{if eq $s.Source.Layout "sidebar"}}selected{{end}}>Sidebar</option></select></label>
+        <label>Type<select name="font"><option value="">Theme default</option><option value="serif" {{if eq $s.Source.Font "serif"}}selected{{end}}>Serif</option><option value="sans" {{if eq $s.Source.Font "sans"}}selected{{end}}>Sans serif</option><option value="mono" {{if eq $s.Source.Font "mono"}}selected{{end}}>Monospace</option></select></label>
+        <label>Width<select name="width"><option value="">Standard</option><option value="narrow" {{if eq $s.Source.Width "narrow"}}selected{{end}}>Narrow</option><option value="wide" {{if eq $s.Source.Width "wide"}}selected{{end}}>Wide</option></select></label>
     </div>
-
-    <!-- Danger Zone Tab (outside main form) -->
-    <div class="tab-content" data-tab="danger">
-        <div class="danger-zone-card">
-            <div class="meta-section-heading">
-                <h4>Danger Zone</h4>
-            </div>
-            <p class="form-hint" style="font-size:.6rem; max-width:560px;">
-                Permanently delete your account and all posts/pages. This cannot be undone. Previously exported data you saved locally is unaffected.
-            </p>
-            <form method="post" action="/dashboard/delete-account" style="margin:0; display:flex; flex-direction:column; gap:.6rem; max-width:460px;">
-                {{ .Global.CSRFField }}
-                <label for="deleteConfirmInput" class="form-label-sm">Type your username to confirm deletion</label>
-                <input id="deleteConfirmInput" name="confirm" type="text"
-                       placeholder="{{ .Data.User.Username }}" autocomplete="off"
-                       class="input-cozy-sm" style="max-width:320px;">
-                <div style="display:flex; gap:.6rem; align-items:center;">
-                  <button id="deleteAccountBtn" type="submit"
-                          class="btn-cozy btn-danger"
-                          disabled
-                          style="flex:0 0 auto;">
-                      Delete Account Permanently
-                  </button>
-                </div>
-                <div class="form-hint" style="font-size:.55rem;">
-                    Irreversible: all posts/pages removed immediately.
-                </div>
-            </form>
-        </div>
-    </div>
+    <details><summary>Custom CSS</summary><textarea name="css" rows="8" aria-label="Custom CSS">{{$s.Source.CSS}}</textarea></details>
+    <button class="primary">Publish settings</button>
+    <button formaction="/dashboard/theme" formtarget="_blank" formnovalidate>Preview theme {{template "icon" "out"}}</button>
+</form>
+</section>
+<section id="types">
+<h2>Entry types</h2>
+<p>Give a collection its own fields and publishing rules. For a bookshelf, try <code>book</code> with the prefix <code>books</code> and fields <code>author:text, rating:number</code>.</p>
+{{range $name, $spec := $s.Source.Types}}
+<details><summary>{{$name}}</summary>
+<form method="post" action="/dashboard/type" class="stack">
+    {{$.Global.CSRFField}}
+    <input type="hidden" name="name" value="{{$name}}">
+    {{template "type-fields" $spec}}
+    <button>Publish changes to {{$name}}</button>
+</form></details>
+{{end}}
+<details><summary>New entry type</summary>
+<form method="post" action="/dashboard/type" class="stack">
+    {{.Global.CSRFField}}
+    <label>Name <input required name="name" pattern="[a-z][a-z0-9_]{0,39}" placeholder="book"></label>
+    {{template "type-fields" (index $s.Source.Types "__new")}}
+    <button class="primary">Create type</button>
+</form></details>
+</section>
+<section id="snippets">
+<h2>Snippets</h2>
+<p>Use Lua to generate Markdown when you publish. The whole site updates together, including older pages. Leave this off to write plain Markdown.</p>
+<form class="stack" action="/dashboard/snippets" method="post">
+    {{.Global.CSRFField}}
+    <label><input type="checkbox" name="lua" {{if $s.Source.Lua}}checked{{end}}> Enable publish-time Lua</label>
+    <details><summary>Examples and escaping</summary>
+        <pre>Recent posts: &lt;%= posts{limit=5} %&gt;
+All posts: &lt;%= archive() %&gt;
+&lt;%= site.post_count %&gt; posts
+&lt;%= entry.word_count %&gt; words
+&lt;%= entry.fields.author %&gt;</pre>
+        <p>Use <code>&lt;% ... %&gt;</code> for statements and <code>&lt;%%</code> for a literal opener. Code spans and fences are left alone.</p>
+    </details>
+    {{range $name,$code := $s.Source.Snippets}}
+    <details><summary>{{$name}}</summary>
+        <label>Lua function body<textarea name="snippet_{{$name}}" rows="5" spellcheck="false">{{$code}}</textarea></label>
+        <label><input name="remove_{{$name}}" type="checkbox"> Remove {{$name}}</label>
+    </details>
+    {{end}}
+    <details><summary>New snippet</summary>
+        <label>Name<input name="name" pattern="[a-z][a-z0-9_]{0,39}" placeholder="greeting"></label>
+        <label>Lua function body<textarea name="code" rows="4" spellcheck="false" placeholder='return "Hello, " .. (args.name or "reader")'></textarea></label>
+        <small>Call it with <code>&lt;%= snippets.greeting{name="Kitty"} %&gt;</code>. Snippets can call each other.</small>
+    </details>
+    <details><summary>Public JavaScript</summary>
+        <label><input name="javascript" type="checkbox" {{if $s.Source.JavaScript}}checked{{end}}> Run this script for readers on the published site and static export</label>
+        <p>Only use code you trust. This does not run in the editor or private previews.</p>
+        <label>Site script<textarea name="script" rows="6" spellcheck="false">{{$s.Source.Script}}</textarea></label>
+        <small>In Markdown, use <code>&lt;% json_script({posts=site.post_count}) %&gt;</code> to populate the optional <code>#kitty-data</code> JSON element.</small>
+    </details>
+    <button class="primary">Publish snippets</button>
+</form>
+</section>
+<section id="domains">
+<h2>Domains</h2>
+<p>Your Kitty address</p>
+{{if .Data.HasWebsite}}<a href="{{short $s}}">{{short $s}}</a>{{else}}<strong>{{short $s}}</strong><p>Publish an entry or your site settings to make this address live.</p>{{end}}
+{{if $s.DomainError}}<p role="alert">{{$s.DomainError}}</p>{{end}}
+{{if or .Data.DomainIPs $s.Domain}}
+<form class="stack" action="/dashboard/domain" method="post">
+    {{.Global.CSRFField}}
+    {{if $s.Domain}}
+    <p>{{$s.Domain}} · {{if $s.Verified}}Live{{else}}Pending{{end}}</p>
+    <p>Point A/AAAA records to {{.Data.DomainIPs}}. Keep this DNS TXT record in place:</p>
+    <code>_kitty.{{$s.Domain}} = {{$s.Challenge}}</code>
+    <button name="action" value="verify">Check DNS</button>
+    {{if and $s.Approved (not $s.Verified)}}
+    <button name="action" value="activate">Verify HTTPS and make canonical</button>
+    {{end}}
+    <button name="action" value="disconnect">Remove domain</button>
+    {{else}}
+    <label>Custom domain <input name="domain" placeholder="blog.example.com" required></label>
+    <button name="action" value="connect">Get DNS instructions</button>
+    {{end}}
+</form>
+{{else}}<p>Custom domains aren’t enabled on this server.</p>{{end}}
+</section>
+<section id="backups">
+<h2>Files &amp; backups</h2>
+<div class="downloads">
+    <a href="/dashboard/download/source">{{template "icon" "download"}}Source ZIP <small>Markdown, settings, images, private drafts and trash</small></a>
+    {{if .Data.HasWebsite}}<a href="/dashboard/download/published">{{template "icon" "download"}}Published ZIP <small>Web and Gemini files, including unlisted pages</small></a>{{end}}
+</div>
+<p>Only optimized copies of uploaded images are kept. External images are not backed up.</p>
+<h3>Git history</h3>
+<p>Latest local snapshot: <a href="/dashboard/history">{{if $s.LastCommit}}{{printf "%.9s" $s.LastCommit}}{{else}}Pending{{end}}</a>
+{{if $s.Remote}} · Last pushed: {{if $s.LastPush}}{{printf "%.9s" $s.LastPush}}{{else}}Not yet backed up{{end}}{{end}}</p>
+{{if $s.BackupError}}<p role="alert">{{$s.BackupError}}</p>{{end}}
+{{if or .Data.GitHosts $s.Remote}}
+<details {{if $s.Remote}}open{{end}}><summary>Remote Git backup</summary>
+<form class="stack" method="post" action="/dashboard/backup">
+    {{.Global.CSRFField}}
+    <label>One-way Git backup to main <input name="remote" value="{{$s.Remote}}" placeholder="git@host:owner/repo.git"></label>
+    <small>Allowed hosts: {{.Data.GitHosts}}. Ask the operator to provision a deploy key for site {{$s.Repository}}. A dedicated private repository is recommended. Clear the address to disconnect; this will not delete any remote copies.</small>
+    <label><input type="checkbox" name="ack"> I understand this includes drafts, trash, media and deleted content in history. A public repository exposes them to everyone.</label>
+    <button>Save and retry backup</button>
+</form>
+</details>
+{{else}}<p>Remote backups aren’t enabled on this server. Download your source ZIP to keep an independent copy.</p>{{end}}
+</section>
+<section id="account-settings">
+<h2>Account</h2>
+<label>Dashboard appearance
+  <select id="mode">
+    <option value="auto">Auto (follow device)</option><option value="light">Light</option><option value="dark">Dark</option>
+  </select>
+  <small>Only changes Kitty in this browser, not your public site.</small>
+</label>
+<output id="modeStatus" role="status" hidden></output>
+<p>Sign in as <strong>@{{$s.Handle}}</strong> using your device’s biometrics, PIN or security key.</p>
+<div class="bar passkeys">
+    <label>Passkey name<input id="passkeyName" placeholder="My laptop" autocomplete="off"></label>
+    <button id="addPasskeyBtn" type="button">Add a passkey</button>
+</div>
+<p id="passkeyMsg" role="status"></p>
+<ul id="passkeyList"></ul>
+<p id="passkeyEmpty" hidden>No passkeys registered yet.</p>
+<label><input id="disablePasswordLogin" type="checkbox" disabled>
+    <span>Require a passkey to sign in<br><small>Register a passkey before disabling password sign-in.</small></span>
+</label>
+<details><summary class="danger">Delete account</summary>
+<form method="post" action="/dashboard/delete-account" class="stack">
+{{.Global.CSRFField}}
+<label>Type {{$s.Handle}} to permanently remove your account and website. Backups are separate.<input name="confirm" required></label>
+<button class="danger">Delete permanently</button>
+</form></details>
+</section>
+</div>
+</div>
 </div>
 {{end}}
-
 {{define "scripts"}}
 <script src="/assets/js/passkeys.js"></script>
 <script>
-  // Tab switching
-  (function() {
-    const tabs = document.querySelectorAll('.tab-btn');
-    const contents = document.querySelectorAll('.tab-content');
-    
-    // Load saved tab from URL hash or localStorage
-    const savedTab = window.location.hash.slice(1) || localStorage.getItem('settingsTab') || 'general';
-    
-    function switchTab(tabName) {
-      tabs.forEach(t => t.classList.remove('active'));
-      contents.forEach(c => c.classList.remove('active'));
-      
-      document.querySelectorAll('[data-tab="' + tabName + '"]').forEach(el => {
-        el.classList.add('active');
-      });
-      
-      localStorage.setItem('settingsTab', tabName);
-      history.replaceState(null, '', '#' + tabName);
+  const modePicker = document.querySelector('#mode');
+  modePicker.value = document.documentElement.dataset.mode;
+  modePicker.onchange = () => {
+    applyMode(modePicker.value);
+    document.cookie = `${modeKey}=${modePicker.value}; Path=/; Max-Age=31536000; SameSite=Lax`;
+    try { localStorage.setItem(modeKey, modePicker.value); }
+    catch {
+      const message = document.querySelector('#modeStatus');
+      message.hidden = false;
+      message.textContent = 'Enable browser storage to remember this choice.';
     }
-    
-    tabs.forEach(tab => {
-      tab.addEventListener('click', () => switchTab(tab.dataset.tab));
-    });
-    
-    // Initialize with saved tab
-    if (document.querySelector('[data-tab="' + savedTab + '"]')) {
-      switchTab(savedTab);
+  };
+  function highlightSection() {
+    for (const link of document.querySelectorAll('.settings nav a')) {
+      if (link.hash === (location.hash || '#site')) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
     }
-  })();
-
-  // Export button
-  document.getElementById('downloadPostsBtn').addEventListener('click', function () {
-      const userId = "{{.Data.User.ID}}";
-      const url = '/api/v1/get-user-posts-messages/' + userId;
-      fetch(url)
-          .then(r => r.json())
-          .then(data => {
-              const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-              const objUrl = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = objUrl;
-              a.download = 'kitty_user_posts_' + userId + '.json';
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-              URL.revokeObjectURL(objUrl);
-          })
-          .catch(err => console.error('Export error:', err));
-  });
-
-  // Copy API endpoint
-  const copyBtn = document.getElementById('copyApiBtn');
-  if (copyBtn) {
-    copyBtn.addEventListener('click', () => {
-      const text = '/api/v1/get-user-posts-messages/{{.Data.User.ID}}';
-      navigator.clipboard.writeText(text).then(() => {
-        copyBtn.textContent = 'Copied!';
-        setTimeout(() => copyBtn.textContent = 'Copy', 1600);
-      });
-    });
   }
-  // Danger Zone delete account enable/disable + final confirm
-  const deleteInput = document.getElementById('deleteConfirmInput');
-  const deleteBtn = document.getElementById('deleteAccountBtn');
-  if (deleteInput && deleteBtn) {
-    const expected = "{{ .Data.User.Username }}";
-    const syncDeleteState = () => {
-      if (deleteInput.value.trim() === expected) {
-        deleteBtn.disabled = false;
-        deleteBtn.style.opacity = '1';
-        deleteBtn.style.cursor = 'pointer';
-      } else {
-        deleteBtn.disabled = true;
-        deleteBtn.style.opacity = '.6';
-        deleteBtn.style.cursor = 'not-allowed';
+  highlightSection();
+  window.addEventListener('hashchange', highlightSection);
+  for (const form of document.querySelectorAll('.settings form:not([action="/dashboard/delete-account"])')) {
+    form.onsubmit = async event => {
+      if (event.submitter?.formTarget === '_blank') return;
+      event.preventDefault();
+      const button = event.submitter;
+      const body = new URLSearchParams(new FormData(form, button));
+      const result = form.querySelector('output') || form.appendChild(document.createElement('output'));
+      result.textContent = 'Saving…';
+      if (button) button.disabled = true;
+      try {
+        const response = await fetch(form.action, {method:'POST', body});
+        if (!response.ok) throw new Error(await response.text());
+        if (new URL(response.url).pathname !== '/dashboard/settings') throw new Error('Sign in again to save changes.');
+        const section = form.closest('section').id;
+        location.replace('/dashboard/settings?saved=' + section + '#' + section);
+      } catch (err) {
+        result.setAttribute('role', 'alert');
+        result.textContent = err.message;
+        if (button) button.disabled = false;
       }
     };
-    deleteInput.addEventListener('input', syncDeleteState);
-    syncDeleteState();
-
-    const deleteForm = deleteBtn.closest('form');
-    if (deleteForm) {
-      deleteForm.addEventListener('submit', (e) => {
-        if (deleteBtn.disabled) {
-          e.preventDefault();
-          return;
-        }
-        const confirmed = window.confirm(
-          "This will permanently delete your account and ALL posts/pages. This cannot be undone.\n\nAre you absolutely sure you want to proceed?"
-        );
-        if (!confirmed) {
-          e.preventDefault();
-        }
-      });
-    }
   }
-
+  const saved = new URLSearchParams(location.search).get('saved');
+  if (['site', 'domains', 'backups', 'types', 'snippets'].includes(saved)) {
+    const note = document.createElement('p');
+    note.className = 'notice';
+    note.setAttribute('role', 'status');
+    note.textContent = saved === 'site' ? 'Site settings published.' : 'Settings saved.';
+    document.getElementById(saved).querySelector('h2').after(note);
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
   // Passkeys management
   (function () {
     const list = document.getElementById('passkeyList');
@@ -533,26 +257,20 @@
 
     function setMsg(text, isError) {
       msg.textContent = text || '';
-      msg.style.color = isError ? '#b00020' : '';
+      msg.style.color = isError ? 'var(--red)' : 'var(--green)';
     }
 
     function render(items) {
       list.innerHTML = '';
-      if (!items || items.length === 0) {
-        empty.style.display = 'block';
-        return;
-      }
-      empty.style.display = 'none';
+      empty.hidden = items.length > 0;
       items.forEach((pk) => {
         const li = document.createElement('li');
-        li.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:.6rem; padding:.5rem .25rem; border-bottom:1px solid var(--cozy-brown-100);';
+        li.className = 'bar';
         const label = document.createElement('span');
-        label.style.fontSize = '.7rem';
         label.textContent = pk.name + '  ·  added ' + pk.createdAt;
         const del = document.createElement('button');
         del.type = 'button';
-        del.className = 'btn-cozy-ghost';
-        del.style.cssText = 'font-size:.55rem; padding:.25rem .55rem;';
+        del.className = 'quiet danger';
         del.textContent = 'Remove';
         del.addEventListener('click', () => removePasskey(pk.id, pk.name));
         li.appendChild(label);
@@ -629,4 +347,13 @@
     load();
   })();
 </script>
+{{end}}
+{{define "type-fields"}}
+    <label>Path prefix<input name="prefix" value="{{.Prefix}}" placeholder="books"></label>
+    <label>Fields<input name="fields" value="{{range $name,$kind:=.Fields}}{{$name}}:{{$kind}}, {{end}}"><small>Comma-separated name:type pairs. Types: text, number, date, url. Existing fields must be kept.</small></label>
+    <label><input name="archive" type="checkbox" {{if .Archive}}checked{{end}}> Include in recent posts and archive</label>
+    <label><input name="feed" type="checkbox" {{if .Feed}}checked{{end}}> Include in RSS</label>
+    <label><input name="search" type="checkbox" {{if .Search}}checked{{end}}> Include in site search</label>
+    <label>Markdown layout<textarea name="template" rows="4" placeholder="{{`{{content}}`}}">{{.Layout}}</textarea>
+        <small>Optional. Put {{`{{content}}`}} where the entry goes. Add Lua expressions if enabled.</small></label>
 {{end}}

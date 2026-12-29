@@ -1,5 +1,8 @@
 # VPS deployment
 
+> **Existing installation only.** The sites edition requires a separate
+> [fresh cutover](running-sites.md). Do not point it at the old database.
+
 Kitty's HTTP and Gemini listeners belong to one foreground process and one
 `kitty.service`. Caddy continues terminating HTTPS and routing Gemini TLS by SNI.
 Do not run `run_forever.sh` alongside the service or rebuild Caddy during a Kitty

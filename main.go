@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"kitty/constants"
-	"kitty/database"
 	"kitty/site"
 	"log"
 	"net/http"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/fatih/color"
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/cors"
 	"github.com/go-chi/httprate"
 	"github.com/gorilla/csrf"
 	"github.com/joho/godotenv"
@@ -26,6 +24,12 @@ func main() {
 	if err := godotenv.Load(); err != nil && !os.IsNotExist(err) {
 		log.Fatalf("Loading .env: %v", err)
 	}
+	if len(os.Args) > 1 {
+		if err := site.Command(os.Args[1:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx); err != nil {
@@ -33,23 +37,14 @@ func main() {
 	}
 }
 
-func initRouter() *chi.Mux {
+func initRouter() http.Handler {
 
 	r := chi.NewRouter()
 
-	CORSMiddleware := cors.New(cors.Options{
-		AllowedOrigins:   []string{"*"},
-		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
-		ExposedHeaders:   []string{"Link"},
-		AllowCredentials: false,
-		MaxAge:           300,
-	})
-
-	r.Use(CORSMiddleware.Handler)
 	r.Use(site.RealIPMiddleware)
 	r.Use(Logger)
-	r.Use(httprate.LimitByIP(50, time.Minute)) // general rate limiter for all routes (shared across all routes)
+	r.Use(httprate.LimitByIP(180, time.Minute))
+	r.Use(site.LimitBody)
 
 	if constants.DEBUG_MODE {
 		r.Use(site.PlaintextCSRFMiddleware) // mark plaintext requests before CSRF middleware
@@ -59,13 +54,6 @@ func initRouter() *chi.Mux {
 	if csrfKey == "" {
 		log.Fatal("CSRF_AUTH_KEY not set. Provide a 32+ byte secret via environment or .env file.\nExample (bash): echo CSRF_AUTH_KEY=$(openssl rand -base64 32) >> .env")
 	}
-	trustedOrigins := []string{
-		"http://localhost:6835",
-		"http://127.0.0.1:6835",
-		"http://[::1]:6835",
-		constants.PUBLIC_URL,
-	}
-
 	csrfMiddleware := csrf.Protect([]byte(csrfKey),
 		csrf.ErrorHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if constants.DEBUG_MODE {
@@ -75,7 +63,6 @@ func initRouter() *chi.Mux {
 		})),
 		csrf.Path("/"),
 		csrf.SameSite(csrf.SameSiteLaxMode),
-		csrf.TrustedOrigins(trustedOrigins),
 		csrf.Secure(!constants.DEBUG_MODE),
 	)
 
@@ -84,33 +71,16 @@ func initRouter() *chi.Mux {
 	// r.Use(middleware.Recoverer)
 	r.Use(site.TryPutUserInContextMiddleware)
 
-	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
-		type homePost struct {
-			Title         string
-			Slug          string
-			PublishedDate time.Time
-			Username      string
-		}
-
-		var recent []homePost
-		database.GetDB().Model(&database.Post{}).
-			Select("posts.title, posts.slug, posts.published_date, admin_users.username").
-			Joins("JOIN admin_users ON admin_users.id = posts.admin_user_id").
-			Where("posts.published = ? AND posts.is_page = ? AND posts.show_on_homepage = ?", true, false, true).
-			Order("posts.published_date desc").
-			Limit(constants.HOMEPAGE_RECENT_POSTS_LIMIT).
-			Scan(&recent)
-
-		site.RenderTemplate(w, r, "home", struct {
-			Posts []homePost
-		}{Posts: recent})
-	})
-
+	r.Get("/", site.Home)
+	r.Get("/demo", site.Demo)
+	r.Post("/demo", site.Demo)
 	r.Get("/terms-and-conditions", func(w http.ResponseWriter, r *http.Request) {
 		site.RenderTemplate(w, r, "terms_and_conditions", nil)
 	})
-	r.HandleFunc("/signin", site.UserSignIn)
-	r.HandleFunc("/signup", site.UserSignUp)
+	for _, method := range []string{"GET", "POST"} {
+		r.MethodFunc(method, "/signin", site.UserSignIn)
+		r.MethodFunc(method, "/signup", site.UserSignUp)
+	}
 	r.Post("/logout", site.UserLogout)
 
 	// Passkey (WebAuthn) discoverable login for unauthenticated users.
@@ -118,22 +88,7 @@ func initRouter() *chi.Mux {
 	r.Post("/passkeys/login/finish", site.PasskeyLoginFinish)
 
 	r.With(site.AuthProtectedMiddleware).Route("/dashboard", func(r chi.Router) {
-		r.Get("/", site.UserDashboardHome)
-		r.Get("/list-posts", site.UserPostList)
-		r.Get("/list-pages", site.UserPageList)
-
-		r.HandleFunc("/import", site.ImportPosts)
-
-		r.HandleFunc("/post/new", site.CreatePost)
-
-		// Routes that require post ownership validation
-		r.With(site.PostOwnershipMiddleware).HandleFunc("/post/{postID}", site.UpdatePost)
-		r.With(site.PostOwnershipMiddleware).Get("/post/{postID}/check", site.CheckPostUpdatedAt)
-		r.With(site.PostOwnershipMiddleware).HandleFunc("/post/{postID}/delete", site.DeletePost)
-
-		r.HandleFunc("/settings", site.UserSettings)
-		r.HandleFunc("/delete-account", site.UserDeleteAccount)
-
+		site.DashboardRoutes(r)
 		// Passkey (WebAuthn) management for the signed-in user.
 		r.Get("/passkeys", site.PasskeyList)
 		r.Post("/passkeys/register/begin", site.PasskeyRegisterBegin)
@@ -142,26 +97,10 @@ func initRouter() *chi.Mux {
 		r.Post("/passkeys/{id}/delete", site.PasskeyDelete)
 	})
 
-	r.Get("/u/{username}/feed.xml", site.PublicUserRSSFeed)
-	r.Get("/u/{username}/tag/{tag}", site.PublicViewUserTag)
-	r.Get("/u/{username}/archive", site.PublicViewUserArchive)
-	r.Get("/u/{username}/{slug}", site.PublicViewPostBySlug)
-	r.Get("/u/{userID:[0-9]+}", site.PublicViewUser)
-	r.Get("/u/{username}", site.PublicViewUserByUsername)
-	r.Get("/post/{postID}", site.PublicViewPost)
-
 	fileServer := http.FileServer(http.Dir("./assets"))
 	r.Handle("/assets/*", http.StripPrefix("/assets", fileServer))
 
-	r.Route("/api", func(r chi.Router) {
-		r.Route("/v1", func(r chi.Router) {
-			// stricter limits on api endpoints
-			r.Use(httprate.LimitByIP(10, time.Minute))
-			r.Get("/get-user-posts-messages/{userID}", site.GetUserPostsMessagesAPI)
-		})
-	})
-
-	return r
+	return site.HostRouter(r)
 }
 
 func Logger(next http.Handler) http.Handler {

@@ -14,6 +14,11 @@ matches the running Caddy v2.10.2 / layer4
 v0.0.0-20260127203130-040d25cc886a / Go1.25.6 deployment. There is no `@latest`
 download, automatic source pull or automatic choice of a newer version.
 
+The compiler pin is now Go1.26.10, including the compromised eMudhra
+intermediate-CA block. Caddy v2.10.2 is incompatible with Go1.27's
+`json.RawMessage` type alias; keep this build on the supported Go1.26 branch
+until a separately reviewed Caddy upgrade resolves that incompatibility.
+
 Install reviewed tooling under `/usr/local/lib/caddy-update/`, with the locked
 build in its `caddy-build/` subdirectory, and the `update-caddy` wrapper as
 `/usr/local/sbin/update-caddy-l4`. Files are root-owned, directories mode0755,

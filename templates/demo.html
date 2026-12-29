@@ -1,0 +1,43 @@
+{{define "title"}}Try Kitty{{end}}
+{{define "content"}}
+<div class="page-head">
+    <h1>Try Kitty</h1>
+    <p>Write a little Markdown and try a theme. This demo sends the sample to Kitty for preview, but never saves or publishes it.</p>
+</div>
+<div class="demo">
+    <form method="post" target="sample" class="stack">
+        {{.Global.CSRFField}}
+        <label>Title<input name="title" value="A Sunday in May" maxlength="160"></label>
+        <textarea name="body" aria-label="Markdown" rows="10">The **jasmine** is flowering again. I brought a notebook to the park and found a seat beneath the trees.
+
+> Small things worth remembering.
+
+## Today I noticed
+
+- A cat asleep on a windowsill
+- The first ripe strawberries</textarea>
+        <div id="paper"></div>
+        <label>Site theme<select name="theme">{{range .Data}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+        <div class="bar"><button class="primary">Preview</button>
+            <a href="{{if .Global.CurrentUser}}/dashboard/entry/new{{else}}/signup{{end}}">{{if .Global.CurrentUser}}New entry{{else}}Create your site{{end}}</a>
+        </div>
+    </form>
+    <iframe title="Example site" name="sample" sandbox></iframe>
+</div>
+{{end}}
+{{define "scripts"}}
+<script src="/assets/js/overtype.min.js"></script>
+<script src="/assets/js/formatting.js"></script>
+<script>
+  const form = document.querySelector('.demo form');
+  const body = form.elements.body;
+  new OverType('#paper', {
+    value:body.value, toolbar:true, autoResize:true, minHeight:'14rem', padding:'12px',
+    toolbarButtons:window.defaultToolbarButtons.filter(button => button.name !== 'viewMode'),
+    textareaProps:{'aria-label':'Markdown'}, onChange(value) {body.value=value;}
+  });
+  body.hidden = true;
+  form.elements.theme.onchange = () => form.requestSubmit();
+  form.requestSubmit();
+</script>
+{{end}}

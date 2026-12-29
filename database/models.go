@@ -1,68 +1,245 @@
 package database
 
 import (
-	"net/url"
+	"errors"
+	"regexp"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
 
-type Post struct {
+type User struct {
 	gorm.Model
-	AdminUserID     uint `gorm:"uniqueIndex:idx_user_slug"`
-	Title           string
-	Body            string `gorm:"type:text"`
-	Slug            string `gorm:"uniqueIndex:idx_user_slug"`
-	PublishedDate   time.Time
-	IsPage          bool
-	MetaDescription string
-	MetaImage       string
-	Lang            string
-	Tags            datatypes.JSON
-	Published       bool
-	ShowOnHomepage  bool
+	Username              string `gorm:"uniqueIndex"`
+	PasswordHash          []byte
+	SessionToken          string `gorm:"uniqueIndex"`
+	WebAuthnHandle        []byte
+	PasswordLoginDisabled bool
 }
 
-type Backlink struct {
-	gorm.Model
-	SourcePostID uint `gorm:"index:idx_source_target,unique"`
-	TargetPostID uint `gorm:"index:idx_source_target,unique;index:idx_target"`
-}
-
-type AdminUser struct {
-	gorm.Model
-	Username       string         `gorm:"uniqueIndex"`
-	PasswordHash   datatypes.JSON `gorm:"type:json"`
-	SessionToken   string         `gorm:"index;unique"`
-	Posts          []Post         `gorm:"foreignKey:AdminUserID"`
-	HomePagePostID *uint
-	HeaderMarkdown string `gorm:"type:text"`
-	BlogTitle      string
-	Emoji          string
-	ShowBacklinks  bool   `gorm:"default:true"`
-	CustomCSS      string `gorm:"type:text"`
-	WebAuthnHandle []byte `gorm:"type:blob"`
-	PasswordLoginDisabled bool `gorm:"default:false"`
-	Passkeys       []Passkey `gorm:"foreignKey:AdminUserID"`
-}
-
-// Passkey stores a single WebAuthn credential belonging to an AdminUser.
-// Data holds the full webauthn.Credential serialized as JSON; CredentialID is
-// the base64url-encoded credential ID kept separately for fast lookups.
 type Passkey struct {
 	gorm.Model
-	AdminUserID  uint           `gorm:"index"`
+	UserID       uint `gorm:"index"`
 	Name         string
-	CredentialID string         `gorm:"uniqueIndex"`
-	Data         datatypes.JSON `gorm:"type:json"`
+	CredentialID string `gorm:"uniqueIndex"`
+	Data         datatypes.JSON
 }
 
-func (u *AdminUser) BeforeCreate(tx *gorm.DB) (err error) {
-	if strings.TrimSpace(u.HeaderMarkdown) == "" && strings.TrimSpace(u.Username) != "" {
-		esc := url.PathEscape(u.Username)
-		u.HeaderMarkdown = "[Home](/u/" + esc + ") | [Archive](/u/" + esc + "/archive) | [RSS](/u/" + esc + "/feed.xml)\n\n---"
+// A site is the transaction boundary for edits, builds and queued snapshots.
+// Only Source is portable. Identity, domain checks and transport stay local.
+type Site struct {
+	ID                 uint
+	UserID             uint       `gorm:"uniqueIndex"`
+	Handle             string     `gorm:"uniqueIndex"`
+	Source             Source     `gorm:"serializer:json"`
+	NextPublish        *time.Time `gorm:"index"`
+	Domain             *string    `gorm:"uniqueIndex"`
+	Challenge          string
+	DomainChecked      time.Time
+	DomainError        string
+	Approved, Verified bool
+	Remote             string
+	Repository         string `gorm:"uniqueIndex"`
+	LastCommit         string
+	LastPush           string
+	BackupError        string
+	RetryAt            time.Time
+}
+
+type Source struct {
+	Version                    int
+	Title, Header, CSS, Home   string
+	Theme, Font, Width, Layout string            `yaml:",omitempty"`
+	Nav                        []string          `yaml:",omitempty"`
+	Lua                        bool              `yaml:",omitempty"`
+	JavaScript                 bool              `yaml:",omitempty"`
+	Snippets                   map[string]string `yaml:"-"`
+	Script                     string            `yaml:"-"`
+	Backlinks                  bool
+	DisableRename              bool `yaml:",omitempty"`
+	FeedSummary                bool `yaml:",omitempty"`
+	Types                      map[string]EntryType
+	Redirects                  map[string]string
+	Media                      []string
+	Entries                    map[string]*Entry `yaml:"-"`
+}
+
+type EntryType struct {
+	Archive, Feed, Search bool
+	Fields                map[string]string `yaml:",omitempty"`
+	Prefix, Layout        string            `yaml:",omitempty"`
+}
+
+type Entry struct {
+	Version                uint64
+	Live, Draft, Scheduled *Revision
+	Trashed                bool
+}
+
+func (e Entry) Current() *Revision {
+	if e.Draft != nil {
+		return e.Draft
 	}
+	return e.Live
+}
+
+type Revision struct {
+	ID, Type, Path, Title        string
+	Created, Updated             time.Time
+	Published                    time.Time         `yaml:",omitempty"`
+	Tags                         []string          `yaml:",omitempty"`
+	Description, Image, Language string            `yaml:",omitempty"`
+	Unlisted, Discover           bool              `yaml:",omitempty"`
+	Fields                       map[string]string `yaml:",omitempty"`
+	Aliases                      []string          `yaml:",omitempty"`
+	Wiki                         map[string]string `yaml:",omitempty"`
+	Body                         string            `yaml:"-"`
+}
+
+type Media struct {
+	SiteID uint   `gorm:"primaryKey;autoIncrement:false"`
+	Name   string `gorm:"primaryKey"`
+	Data   []byte
+}
+type File struct {
+	SiteID uint   `gorm:"primaryKey;autoIncrement:false"`
+	Name   string `gorm:"primaryKey"`
+	Data   []byte
+}
+
+type Change struct {
+	ID      uint
+	SiteID  uint `gorm:"index"`
+	Message string
+	Source  Source `gorm:"serializer:json"`
+	Ready   time.Time
+}
+
+var handleRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+var pathRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*$`)
+
+func ValidHandle(s string) bool { return handleRE.MatchString(s) && s != "www" }
+func ValidPath(s string) bool {
+	first, _, _ := strings.Cut(s, "/")
+	switch first {
+	case "archive", "tags", "media", "assets", "search", "index":
+		return false
+	}
+	return len(s) <= 200 && pathRE.MatchString(s)
+}
+
+func NewSource(handle string) Source {
+	return Source{Version: 1, Title: handle, Backlinks: true, Entries: map[string]*Entry{}, Redirects: map[string]string{}, Types: map[string]EntryType{
+		"post": {Archive: true, Feed: true, Search: true}, "page": {Search: true},
+	}}
+}
+
+func Register(user *User) error {
+	return GetDB().Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(user).Error; err != nil {
+			return err
+		}
+		s := Site{UserID: user.ID, Handle: user.Username, Repository: uuid.NewString(), Source: NewSource(user.Username)}
+		if err := tx.Create(&s).Error; err != nil {
+			return err
+		}
+		return s.Queue(tx, "Create site", false)
+	})
+}
+
+func (s *Site) Queue(tx *gorm.DB, message string, debounce bool) error {
+	now := time.Now()
+	if debounce {
+		var last Change
+		res := tx.Select("id", "ready").Where("site_id = ?", s.ID).Order("id desc").Limit(1).Find(&last)
+		if res.Error != nil {
+			return res.Error
+		}
+		if last.Ready.After(now) {
+			if err := tx.Delete(&last).Error; err != nil {
+				return err
+			}
+		}
+		now = now.Add(15 * time.Second)
+	} else {
+		if err := tx.Model(&Change{}).Where("site_id=? AND ready>?", s.ID, now).Update("ready", now).Error; err != nil {
+			return err
+		}
+	}
+	return tx.Create(&Change{SiteID: s.ID, Source: s.Source, Message: message, Ready: now}).Error
+}
+
+var ErrConflict = errors.New("newer changes exist; reload or save a copy")
+
+func (s *Source) SaveDraft(r Revision, version uint64) error {
+	if _, ok := s.Types[r.Type]; !ok {
+		return errors.New("unknown entry type")
+	}
+	if id, err := uuid.Parse(r.ID); err != nil || id.String() != r.ID {
+		return errors.New("invalid entry ID")
+	}
+	e := s.Entries[r.ID]
+	if e == nil {
+		e = &Entry{}
+	}
+	if e.Version != version || e.Trashed {
+		return ErrConflict
+	}
+	if r.Path != "" && !ValidPath(r.Path) {
+		return errors.New("choose a lowercase path without reserved segments")
+	}
+	r.Updated = time.Now().UTC()
+	r.Created = r.Updated
+	if old := e.Current(); old != nil {
+		r.Created = old.Created
+		r.Published = old.Published
+	}
+	e.Version++
+	e.Draft = &r
+	s.Entries[r.ID] = e
+	return nil
+}
+
+func (s *Source) Promote(id string, scheduled bool, now time.Time) error {
+	e := s.Entries[id]
+	if e == nil || e.Trashed {
+		return errors.New("entry unavailable")
+	}
+	r := e.Draft
+	if scheduled {
+		r = e.Scheduled
+	}
+	if r == nil || r.Published.After(now) || !ValidPath(r.Path) || strings.TrimSpace(r.Title) == "" {
+		return errors.New("a title and valid path are required to publish a due revision")
+	}
+	if target, ok := s.Redirects[r.Path]; ok && target != id {
+		return errors.New("path reserved by redirect")
+	}
+	for other, x := range s.Entries {
+		if other != id && (x.Live != nil && x.Live.Path == r.Path || x.Scheduled != nil && x.Scheduled.Path == r.Path) {
+			return errors.New("path already in use")
+		}
+	}
+	delete(s.Redirects, r.Path)
+	if e.Live != nil && e.Live.Path != r.Path {
+		s.Redirects[e.Live.Path] = id
+	}
+	if r.Published.IsZero() {
+		r.Published = now
+	}
+	if !scheduled || e.Draft != nil && e.Draft.Updated.Equal(r.Updated) {
+		e.Draft = nil
+	} else if e.Draft != nil {
+		e.Draft.Published = r.Published
+	}
+	if r.Unlisted && s.Home == id {
+		s.Home = ""
+	}
+	e.Live = r
+	e.Scheduled = nil
+	e.Version++
 	return nil
 }

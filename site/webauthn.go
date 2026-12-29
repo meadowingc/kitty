@@ -18,6 +18,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"gorm.io/datatypes"
+	"gorm.io/gorm"
 )
 
 const webAuthnSessionCookieName = "webauthn_session"
@@ -37,20 +38,20 @@ func getWebAuthn() (*webauthn.WebAuthn, error) {
 		var rpID string
 		var origins []string
 
-		if constants.DEBUG_MODE {
+		if constants.DEBUG_MODE && AppURL() == "http://localhost:6835" {
 			rpID = "localhost"
 			origins = []string{
 				"http://localhost:6835",
 				"http://127.0.0.1:6835",
 			}
 		} else {
-			parsed, err := url.Parse(constants.PUBLIC_URL)
+			parsed, err := url.Parse(AppURL())
 			if err != nil || parsed.Hostname() == "" {
 				webAuthnInitErr = errors.New("invalid PUBLIC_URL for WebAuthn configuration")
 				return
 			}
 			rpID = parsed.Hostname()
-			origins = []string{strings.TrimRight(constants.PUBLIC_URL, "/")}
+			origins = []string{AppURL()}
 		}
 
 		webAuthnInstance, webAuthnInitErr = webauthn.New(&webauthn.Config{
@@ -62,10 +63,10 @@ func getWebAuthn() (*webauthn.WebAuthn, error) {
 	return webAuthnInstance, webAuthnInitErr
 }
 
-// webAuthnUser adapts an AdminUser (plus its loaded credentials) to the
+// webAuthnUser adapts an User (plus its loaded credentials) to the
 // webauthn.User interface.
 type webAuthnUser struct {
-	user  *database.AdminUser
+	user  *database.User
 	creds []webauthn.Credential
 }
 
@@ -74,11 +75,11 @@ func (u *webAuthnUser) WebAuthnName() string                       { return u.us
 func (u *webAuthnUser) WebAuthnDisplayName() string                { return u.user.Username }
 func (u *webAuthnUser) WebAuthnCredentials() []webauthn.Credential { return u.creds }
 
-// loadWebAuthnUser builds a webAuthnUser from an AdminUser, decoding all stored
+// loadWebAuthnUser builds a webAuthnUser from an User, decoding all stored
 // passkeys into webauthn.Credential values.
-func loadWebAuthnUser(user *database.AdminUser) (*webAuthnUser, []database.Passkey, error) {
+func loadWebAuthnUser(user *database.User) (*webAuthnUser, []database.Passkey, error) {
 	var passkeys []database.Passkey
-	if err := database.GetDB().Where("admin_user_id = ?", user.ID).Find(&passkeys).Error; err != nil {
+	if err := database.GetDB().Where("user_id = ?", user.ID).Find(&passkeys).Error; err != nil {
 		return nil, nil, err
 	}
 
@@ -179,7 +180,10 @@ func PasskeyRegisterBegin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user := getSignedInUserOrFail(r)
+	user := signedInUser(w, r)
+	if user == nil {
+		return
+	}
 
 	// Ensure the user has a stable WebAuthn handle.
 	if len(user.WebAuthnHandle) == 0 {
@@ -189,7 +193,7 @@ func PasskeyRegisterBegin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		user.WebAuthnHandle = handle
-		if err := database.GetDB().Save(user).Error; err != nil {
+		if res := database.GetDB().Model(user).Where("web_authn_handle IS NULL").Update("web_authn_handle", handle); res.Error != nil || res.RowsAffected != 1 {
 			http.Error(w, "Error starting passkey registration", http.StatusInternalServerError)
 			return
 		}
@@ -232,7 +236,10 @@ func PasskeyRegisterFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user := getSignedInUserOrFail(r)
+	user := signedInUser(w, r)
+	if user == nil {
+		return
+	}
 
 	sessionData, err := popWebAuthnSession(w, r)
 	if err != nil {
@@ -267,7 +274,7 @@ func PasskeyRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	passkey := database.Passkey{
-		AdminUserID:  user.ID,
+		UserID:       user.ID,
 		Name:         name,
 		CredentialID: base64.RawURLEncoding.EncodeToString(credential.ID),
 		Data:         datatypes.JSON(credJSON),
@@ -319,11 +326,11 @@ func PasskeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var matchedUser *database.AdminUser
+	var matchedUser *database.User
 	var matchedPasskeys []database.Passkey
 
 	handler := func(rawID, userHandle []byte) (webauthn.User, error) {
-		var user database.AdminUser
+		var user database.User
 		if err := database.GetDB().Where("web_authn_handle = ?", userHandle).First(&user).Error; err != nil {
 			return nil, errors.New("unknown passkey user")
 		}
@@ -361,8 +368,10 @@ func PasskeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Error signing in", http.StatusInternalServerError)
 		return
 	}
-	matchedUser.SessionToken = token
-	database.GetDB().Save(matchedUser)
+	if res := database.GetDB().Model(matchedUser).Update("session_token", token); res.Error != nil || res.RowsAffected != 1 {
+		http.Error(w, "Error signing in", http.StatusInternalServerError)
+		return
+	}
 
 	http.SetCookie(w, &http.Cookie{
 		Name:     string(AuthenticatedUserTokenCookieName),
@@ -380,10 +389,13 @@ func PasskeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 // --- management (authenticated) ---------------------------------------------
 
 func PasskeyList(w http.ResponseWriter, r *http.Request) {
-	user := getSignedInUserOrFail(r)
+	user := signedInUser(w, r)
+	if user == nil {
+		return
+	}
 
 	var passkeys []database.Passkey
-	database.GetDB().Where("admin_user_id = ?", user.ID).Order("created_at ASC").Find(&passkeys)
+	database.GetDB().Where("user_id = ?", user.ID).Order("created_at ASC").Find(&passkeys)
 
 	type item struct {
 		ID        uint   `json:"id"`
@@ -404,22 +416,24 @@ func PasskeyList(w http.ResponseWriter, r *http.Request) {
 // current user. Password login can only be disabled while at least one passkey
 // is registered, to avoid locking the user out.
 func PasskeySetPasswordLogin(w http.ResponseWriter, r *http.Request) {
-	user := getSignedInUserOrFail(r)
+	user := signedInUser(w, r)
+	if user == nil {
+		return
+	}
 
 	disable := r.URL.Query().Get("disable") == "true"
 
+	q := database.GetDB().Model(user)
 	if disable {
-		var count int64
-		database.GetDB().Model(&database.Passkey{}).Where("admin_user_id = ?", user.ID).Count(&count)
-		if count == 0 {
-			http.Error(w, "Register a passkey before disabling password login", http.StatusBadRequest)
-			return
-		}
+		q = q.Where("EXISTS (SELECT 1 FROM passkeys WHERE user_id=? AND deleted_at IS NULL)", user.ID)
 	}
-
-	user.PasswordLoginDisabled = disable
-	if err := database.GetDB().Save(user).Error; err != nil {
+	res := q.Update("password_login_disabled", disable)
+	if res.Error != nil {
 		http.Error(w, "Error updating login settings", http.StatusInternalServerError)
+		return
+	}
+	if res.RowsAffected == 0 {
+		http.Error(w, "Register a passkey before disabling password login", http.StatusBadRequest)
 		return
 	}
 
@@ -427,7 +441,10 @@ func PasskeySetPasswordLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func PasskeyDelete(w http.ResponseWriter, r *http.Request) {
-	user := getSignedInUserOrFail(r)
+	user := signedInUser(w, r)
+	if user == nil {
+		return
+	}
 
 	idStr := chi.URLParam(r, "id")
 	id, err := strconv.ParseUint(idStr, 10, 64)
@@ -436,20 +453,15 @@ func PasskeyDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := database.GetDB().Where("id = ? AND admin_user_id = ?", uint(id), user.ID).
-		Delete(&database.Passkey{})
-	if result.Error != nil {
+	err = database.GetDB().Transaction(func(tx *gorm.DB) error {
+		if err := tx.Unscoped().Where("id = ? AND user_id = ?", uint(id), user.ID).Delete(&database.Passkey{}).Error; err != nil {
+			return err
+		}
+		return tx.Model(user).Where("NOT EXISTS (SELECT 1 FROM passkeys WHERE user_id=? AND deleted_at IS NULL)", user.ID).Update("password_login_disabled", false).Error
+	})
+	if err != nil {
 		http.Error(w, "Error deleting passkey", http.StatusInternalServerError)
 		return
-	}
-
-	// Avoid locking the user out: if no passkeys remain, password login must be
-	// re-enabled.
-	var remaining int64
-	database.GetDB().Model(&database.Passkey{}).Where("admin_user_id = ?", user.ID).Count(&remaining)
-	if remaining == 0 && user.PasswordLoginDisabled {
-		user.PasswordLoginDisabled = false
-		database.GetDB().Save(user)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

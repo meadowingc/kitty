@@ -140,7 +140,7 @@ class Updater:
         self.pending = self.receipts / "pending.json"
         self.installed = self.receipts / "installed.json"
         self.build = build or Path(__file__).resolve().parent / "caddy-build"
-        self.go = root / "root/.local/share/mise/installs/go/1.25.6/bin/go"
+        self.go = root / "root/.local/share/mise/installs/go/1.26.10/bin/go"
         self.workspace = root / "mnt/volume-hel1-1/caddy-update-build"
         self.stage = None
         self.transaction = None

@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/csrf"
 )
 
@@ -39,8 +38,8 @@ func TryPutUserInContextMiddleware(next http.Handler) http.Handler {
 		}
 
 		// Validate the token and retrieve the corresponding user
-		var user database.AdminUser
-		result := database.GetDB().Where(&database.AdminUser{SessionToken: cookie.Value}).First(&user)
+		var user database.User
+		result := database.GetDB().Where(&database.User{SessionToken: cookie.Value}).First(&user)
 		if result.Error != nil {
 			// Clear the invalid cookie
 			http.SetCookie(w, &http.Cookie{
@@ -101,57 +100,10 @@ func PlaintextCSRFMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// postContextKey is used to store the validated post in request context
-type postContextKeyType struct{}
-
-var postContextKey postContextKeyType
-
-// PostOwnershipMiddleware validates that the current user owns the post specified
-// by the {postID} URL parameter. If valid, it stores the post in the request context.
-// Use getPostFromContext() in handlers to retrieve it.
-func PostOwnershipMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		postID := chi.URLParam(r, "postID")
-		if postID == "" {
-			http.Error(w, "Post ID required", http.StatusBadRequest)
-			return
-		}
-
-		var post database.Post
-		result := database.GetDB().First(&post, postID)
-		if result.Error != nil {
-			http.Error(w, "Post not found", http.StatusNotFound)
-			return
-		}
-
-		currentUser := getSignedInUserOrNil(r)
-		if currentUser == nil || post.AdminUserID != currentUser.ID {
-			http.Error(w, "You don't own this post", http.StatusUnauthorized)
-			return
-		}
-
-		// Store post and user in context for handlers
-		ctx := context.WithValue(r.Context(), postContextKey, &post)
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
-}
-
-// getPostFromContext retrieves the post validated by PostOwnershipMiddleware.
-// Returns nil if not present (middleware not applied or failed).
-func getPostFromContext(r *http.Request) *database.Post {
-	post, _ := r.Context().Value(postContextKey).(*database.Post)
-	return post
-}
-
-// NoCacheForHTML adds strict no-cache headers for HTML responses to avoid
-// serving stale CSRF-hidden-fields via intermediaries (e.g., CDN/proxy/browser).
-// Applied conditionally for requests that accept HTML and are not assets/api.
+// Dashboard responses include private JSON, media and downloads as well as HTML.
 func NoCacheForHTML(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		accept := r.Header.Get("Accept")
-		if strings.Contains(accept, "text/html") &&
-			!strings.HasPrefix(r.URL.Path, "/assets/") &&
-			!strings.HasPrefix(r.URL.Path, "/api/") {
+		if !strings.HasPrefix(r.URL.Path, "/assets/") {
 			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
 			w.Header().Set("Pragma", "no-cache")
 			w.Header().Set("Expires", "0")

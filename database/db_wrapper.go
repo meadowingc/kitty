@@ -9,12 +9,13 @@ import (
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 var db *gorm.DB
 
 func initDatabase() {
-	dbPath := "kitty.db"
+	dbPath := "kitty-sites.db"
 	if envPath := os.Getenv("KITTY_DB_PATH"); envPath != "" {
 		dbPath = envPath
 	}
@@ -46,19 +47,52 @@ func openDatabase(path string, requireExisting bool) (*gorm.DB, error) {
 		mode = "rw"
 	}
 	uri := &url.URL{Path: path}
-	db, err := gorm.Open(sqlite.Open("file:"+uri.String()+"?cache=shared&mode="+mode+"&_journal_mode=WAL"), &gorm.Config{})
+	sqlLog := logger.New(log.Default(), logger.Config{LogLevel: logger.Error, IgnoreRecordNotFoundError: true, ParameterizedQueries: true})
+	db, err := gorm.Open(sqlite.Open("file:"+uri.String()+"?mode="+mode+"&_busy_timeout=5000&_txlock=immediate"), &gorm.Config{Logger: sqlLog})
 	if err != nil {
 		return nil, err
 	}
-	if err := db.AutoMigrate(&Post{}, &AdminUser{}, &Backlink{}, &Passkey{}); err != nil {
+	if err := initialize(db, requireExisting); err != nil {
 		if connection, closeErr := db.DB(); closeErr == nil {
 			if closeErr := connection.Close(); closeErr != nil {
 				log.Printf("Closing database after migration failure: %v", closeErr)
 			}
+
 		}
-		return nil, fmt.Errorf("migrating database: %w", err)
+		return nil, fmt.Errorf("opening database: %w", err)
 	}
 	return db, nil
+}
+
+func initialize(db *gorm.DB, required bool) error {
+	var version, tables int
+	if err := db.Raw("PRAGMA user_version").Scan(&version).Error; err != nil {
+		return err
+	}
+	if err := db.Raw("SELECT count(*) FROM sqlite_master WHERE type='table'").Scan(&tables).Error; err != nil {
+		return err
+	}
+	if version == 0 && (tables != 0 || required) || version != 0 && version != 1 {
+		return fmt.Errorf("not a Kitty sites database; use a fresh KITTY_DB_PATH")
+	}
+	models := []any{&User{}, &Site{}, &Passkey{}, &Media{}, &File{}, &Change{}}
+	if version == 1 {
+		for _, m := range models {
+			if err := db.Session(&gorm.Session{QueryFields: true}).Limit(0).Find(m).Error; err != nil {
+				return fmt.Errorf("incomplete sites database: %T: %w", m, err)
+			}
+		}
+		return nil
+	}
+	if err := db.Exec("PRAGMA journal_mode=WAL").Error; err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.AutoMigrate(models...); err != nil {
+			return err
+		}
+		return tx.Exec("PRAGMA user_version=1").Error
+	})
 }
 
 func GetDB() *gorm.DB {

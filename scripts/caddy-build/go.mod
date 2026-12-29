@@ -1,6 +1,6 @@
 module meadow.cafe/caddy-build
 
-go 1.25.6
+go 1.26.10
 
 require (
 	github.com/caddyserver/caddy/v2 v2.10.2

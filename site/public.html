@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="{{.Language}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{if .Preview}}Preview · {{end}}{{.Title}}{{if ne .Title .Site}} · {{.Site}}{{end}}</title>
+<link rel="canonical" href="{{.URL}}">
+<link rel="alternate" type="application/rss+xml" href="/feed.xml">
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:url" content="{{.URL}}">
+{{if .Description}}<meta name="description" content="{{.Description}}"><meta property="og:description" content="{{.Description}}">{{end}}
+{{if .Image}}<meta property="og:image" content="{{.Image}}">{{end}}
+{{if .Redirect}}<meta http-equiv="refresh" content="0;url={{.Redirect}}">{{end}}
+<style>
+:root{color-scheme:light dark;--ink:#282539;--paper:#fcfbf7;--accent:#5845a4;--rule:#dedcd8;--muted:#666373}
+@media(prefers-color-scheme:dark){:root{--ink:#f6f2ea;--paper:#1c1b25;--accent:#c1b2ff;--rule:#464351;--muted:#bcb8ca}}
+body{color:var(--ink);background:var(--paper);font:clamp(1.13rem,2.2vw,1.28rem)/1.75 Georgia,serif;max-width:68ch;margin:auto;padding:4vh 6vw 12vh;overflow-wrap:anywhere}
+nav,small,footer,.tag{font:.95rem/1.6 system-ui;color:var(--muted)}
+nav{display:flex;align-items:center;gap:1.25em;flex-wrap:wrap;padding-bottom:1.25em;border-bottom:1px solid var(--rule)}
+nav a{text-decoration:none}nav a:first-child{margin-right:auto;color:var(--ink);font:bold 1.45rem Georgia,serif}
+a{color:var(--accent);text-underline-offset:.18em}a:hover{text-decoration:underline}
+h1,h2,h3{line-height:1.15;letter-spacing:-.025em;margin:1.4em 0 .4em}
+h1{font-size:clamp(2.4rem,6vw,3.6rem);font-weight:500;margin:1em 0 .2em}
+article{margin-block:2rem}article:empty{margin:0}img{max-width:100%;height:auto;border-radius:.4rem}
+pre,table{display:block;overflow:auto}pre,code{background:#8882;font-size:.88em;border-radius:.25em}pre{padding:1rem}pre code{background:none;font-size:inherit}
+blockquote{border-left:.15rem solid var(--accent);padding-left:1em;margin-left:0;font-style:italic}footer{margin-top:3rem}
+main>ul{list-style:none;padding:0;margin-block:2rem}main>ul li{border-bottom:1px solid var(--rule);padding:.65rem 0}main>ul a{text-decoration:none}
+.tag{color:var(--accent);margin-right:.75em}
+{{.CSS}}
+</style>
+</head>
+<body>
+{{if .Preview}}<nav><strong>{{.Site}}</strong> Private preview</nav>
+{{else}}<nav><a href="/">{{.Site}}</a>{{range .Nav}}<a href="{{.URL}}">{{.Title}}</a>{{end}}<a href="/archive/">Archive</a><a href="/search/">Search</a><a href="/feed.xml">RSS</a></nav>{{end}}
+<header>{{.Header}}</header>
+<main>
+<h1>{{.Title}}</h1>
+{{if .Date}}<small>{{.Date}} · {{.Words}} words</small>{{end}}
+<article>{{.Body}}</article>
+{{if .Search}}<input type="search" aria-label="Search writing" placeholder="Search writing" style="font:inherit;max-width:100%"><p role="status" hidden>No results</p>{{end}}
+{{range .Tags}}{{if $.Preview}}<span class="tag">#{{.}}</span>{{else}}<a class="tag" href="/tags/{{slug .}}/">#{{.}}</a> {{end}}{{end}}
+{{if .Links}}<ul>{{range .Links}}<li{{if $.Search}} data-terms="{{index $.SearchTerms .URL}}"{{end}}><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul>{{end}}
+{{if or .Newer .Older}}<nav aria-label="Archive pages">{{if .Newer}}<a rel="prev" href="{{.Newer}}">Newer entries</a>{{end}}{{if .Older}}<a rel="next" href="{{.Older}}">Older entries</a>{{end}}</nav>{{end}}
+{{if .Backlinks}}<footer>Links here<ul>{{range .Backlinks}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul></footer>{{end}}
+{{if .Related}}<footer>Related writing<ul>{{range .Related}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul></footer>{{end}}
+</main>
+{{if and .Search (not .Preview)}}<script>
+document.querySelector('main input').oninput = function () {
+  for (const item of document.querySelectorAll('main > ul li')) item.hidden = !(item.textContent+' '+item.dataset.terms).toLowerCase().includes(this.value.toLowerCase());
+  document.querySelector('main [role=status]').hidden = !!document.querySelector('main > ul li:not([hidden])');
+};
+</script>{{end}}
+{{if .Script}}{{if .Data}}<script type="application/json" id="kitty-data">{{.Data}}</script>{{end}}<script defer src="/assets/site.js"></script>{{end}}
+</body></html>
