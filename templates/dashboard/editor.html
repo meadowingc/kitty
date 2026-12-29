@@ -25,6 +25,16 @@
     {{if $e.Scheduled}}<p class="notice">Scheduled for {{$e.Scheduled.Published.Format "2 Jan 2006, 15:04 MST"}}. Later edits are not included.</p>{{end}}
     <div class="manuscript">
         <textarea id="title" rows="1" name="title" placeholder="Untitled" aria-label="Title" autocomplete="off">{{$r.Title}}</textarea>
+        {{range $type,$spec:=.Data.Site.Source.Types}}{{if $spec.Fields}}
+        <details data-fields="{{$type}}" {{if ne $type $r.Type}}hidden{{end}} {{if not $e.Version}}open{{end}}>
+            <summary>{{label $type}} details</summary>
+            <div class="entry-fields">
+            {{range $name,$kind:=$spec.Fields}}
+                <label>{{label $name}}<input type="{{$kind}}" name="field_{{$type}}_{{$name}}" {{if eq $kind "number"}}step="any"{{end}} {{if eq $type $r.Type}}value="{{index $r.Fields $name}}"{{else}}disabled{{end}}></label>
+            {{end}}
+            </div>
+        </details>
+        {{end}}{{end}}
         <div class="bar shortcuts">
             <button type="button" class="quiet" id="imageButton">{{template "icon" "image"}}Image</button>
             <button type="button" class="quiet" id="detailsButton">{{template "icon" "settings"}}Entry settings</button>
@@ -47,13 +57,7 @@
         <div class="stack">
             <p>Changes save to your draft automatically.</p>
             <p id="detailsError" role="alert" hidden></p>
-            <label>Type <select name="type">{{range $type, $spec := .Data.Site.Source.Types}}<option value="{{$type}}" data-archive="{{$spec.Archive}}" {{if eq $type $r.Type}}selected{{end}}>{{$type}}{{if $spec.Archive}} · archive{{end}}{{if $spec.Feed}} · RSS{{end}}</option>{{end}}</select></label>
-            {{range $type,$spec:=.Data.Site.Source.Types}}{{if $spec.Fields}}
-            <div class="stack" data-fields="{{$type}}" {{if ne $type $r.Type}}hidden{{end}}>
-            {{range $name,$kind:=$spec.Fields}}
-              <label>{{$name}}<input type="{{$kind}}" name="field_{{$type}}_{{$name}}" {{if eq $kind "number"}}step="any"{{end}} {{if eq $type $r.Type}}value="{{index $r.Fields $name}}"{{end}}></label>
-            {{end}}</div>
-            {{end}}{{end}}
+            <label>Type <select name="type">{{range $type, $spec := .Data.Site.Source.Types}}<option value="{{$type}}" data-archive="{{$spec.Archive}}" {{if eq $type $r.Type}}selected{{end}}>{{label $type}}{{if $spec.Archive}} · archive{{end}}{{if $spec.Feed}} · RSS{{end}}</option>{{end}}</select></label>
             <label>Path <input name="path" placeholder="From title on publish" value="{{$r.Path}}" autocapitalize="none"><small>{{origin .Data.Site}}/<span id="pathExample">{{$r.Path}}</span></small></label>
             <label>Tags <input name="tags" list="known" placeholder="Comma separated" value="{{join $r.Tags ", "}}"></label>
             <label>Wiki link aliases<input name="aliases" value="{{join $r.Aliases ", "}}" placeholder="Other names, comma separated"></label>

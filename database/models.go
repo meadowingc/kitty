@@ -69,6 +69,7 @@ type Source struct {
 
 type EntryType struct {
 	Archive, Feed, Search bool
+	ShowFields            bool              `yaml:",omitempty"`
 	Fields                map[string]string `yaml:",omitempty"`
 	Prefix, Layout        string            `yaml:",omitempty"`
 }

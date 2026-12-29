@@ -77,12 +77,6 @@ func updateAppearance(r *http.Request, src *database.Source) error {
 		return nil
 	}
 	src.Theme, src.Layout, src.Width, src.Font = r.FormValue("theme"), r.FormValue("layout"), r.FormValue("width"), r.FormValue("font")
-	src.Nav = r.PostForm["nav"]
-	for _, id := range src.Nav {
-		if e := src.Entries[id]; e == nil || e.Live == nil || e.Live.Unlisted {
-			return errors.New("choose published, listed navigation links")
-		}
-	}
 	_, err := appearance(*src)
 	return err
 }

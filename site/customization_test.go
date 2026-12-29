@@ -67,6 +67,34 @@ func TestPortableSnippets(t *testing.T) {
 	check(recovered, "HELLO: 2")
 }
 
+func TestPublishedFields(t *testing.T) {
+	src := database.NewSource("Reader")
+	src.Lua = true
+	r := &database.Revision{
+		ID: uuid.NewString(), Type: "book", Title: "Review", Path: "review", Body: "My notes",
+		Fields: map[string]string{"author": "A *name* <%= 7*8 %>", "website": "https://example.org/", "unused": "not configured"},
+	}
+	src.Entries[r.ID] = &database.Entry{Live: r}
+	for _, show := range []bool{false, true} {
+		src.Types["book"] = database.EntryType{
+			ShowFields: show, Fields: map[string]string{"author": "text", "website": "url"},
+			Layout: "Introduction\n\n{{content}}",
+		}
+		tree, err := build(src, nil, "https://reader.example.org", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := string(tree["html/review/index.html"])
+		if strings.Contains(got, "Author:") != show || strings.Contains(got, "not configured") ||
+			!strings.Contains(got, "Introduction") || !strings.Contains(got, "My notes") {
+			t.Fatal("field visibility or custom layout changed unexpectedly")
+		}
+		if show && (!strings.Contains(got, "A *name* &lt;%= 7*8 %&gt;") || !strings.Contains(got, `href="https://example.org/"`)) {
+			t.Fatal("expected literal field text and a clickable website")
+		}
+	}
+}
+
 func TestLimitedTemplates(t *testing.T) {
 	src := database.NewSource("Test")
 	src.Snippets = map[string]string{"loop": "return snippets.loop()"}

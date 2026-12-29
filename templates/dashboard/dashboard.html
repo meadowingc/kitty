@@ -8,7 +8,18 @@
             {{if .Data.HasWebsite}}<a class="site-link" href="{{origin $site}}" target="_blank" rel="noopener">{{$site.Source.Title}} {{template "icon" "out"}}<span class="sr-only">View site</span></a>
             {{else}}<span class="hint">{{origin $site}}</span>{{end}}
         </div>
-        <a class="button primary" href="/dashboard/entry/new">{{template "icon" "plus"}}New entry</a>
+        <div class="new-entry">
+            <a class="button primary" href="/dashboard/entry/new">{{template "icon" "plus"}}New entry</a>
+            <details>
+                <summary class="button primary" aria-label="Choose entry type">{{template "icon" "down"}}</summary>
+                <div class="type-menu">
+                    {{range $name, $_ := $site.Source.Types}}
+                    <a href="/dashboard/entry/new?type={{$name}}">New {{label $name}}</a>
+                    {{end}}
+                    <a href="/dashboard/settings#types">Manage entry types</a>
+                </div>
+            </details>
+        </div>
     </div>
     {{if $site.BackupError}}<p role="alert"><a href="/dashboard/settings#backups">Backup needs attention</a>: {{$site.BackupError}}</p>{{end}}
     {{if .Data.Entries}}
@@ -64,6 +75,16 @@
 {{end}}
 {{define "scripts"}}
 <script>
+const menu = document.querySelector('.new-entry details');
+document.addEventListener('click', e => {
+    if (!menu.contains(e.target)) menu.open = false;
+});
+menu.onkeydown = e => {
+    if (e.key === 'Escape') {
+        menu.open = false;
+        menu.querySelector('summary').focus();
+    }
+};
 const search = document.querySelector('#filter');
 if (search) {
     const filters = document.querySelectorAll('[data-filter]');

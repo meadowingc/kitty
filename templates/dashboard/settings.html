@@ -9,6 +9,7 @@
 </div>
 <div class="settings">
 <nav aria-label="Settings">
+    <select id="sectionPicker" aria-label="Settings section" hidden></select>
     <a href="#site">{{template "icon" "pen"}}Site</a>
     <a href="#themes">{{template "icon" "eye"}}Themes</a>
     <a href="#types">{{template "icon" "page"}}Entry types</a>
@@ -22,6 +23,7 @@
 <h2>Site details</h2>
 <form class="stack" method="post" action="/dashboard/settings">
     {{.Global.CSRFField}}
+    <input type="hidden" name="section" value="site">
     <label>Title <input required name="title" value="{{$s.Source.Title}}"></label>
     <label>Homepage <select name="home">
         <option value="">Recent writing</option>
@@ -30,18 +32,27 @@
         {{end}}{{end}}
     </select></label>
     <label>Header <textarea name="header" rows="3" placeholder="A short bio or links to other pages…">{{$s.Source.Header}}</textarea><small>Markdown shown at the top of every page.</small></label>
-    <label><input type="checkbox" name="backlinks" {{if $s.Source.Backlinks}}checked{{end}}> Show links from other entries</label>
-    <label><input type="checkbox" name="feed_summary" {{if $s.Source.FeedSummary}}checked{{end}}> Send only the description in RSS instead of the full entry</label>
-    <label><input type="checkbox" name="disable_rename" {{if $s.Source.DisableRename}}checked{{end}}> Keep original wiki link text when renaming entries</label>
     <details><summary>Navigation links</summary>
         <small>Select published entries to show next to Archive and RSS.</small>
         {{range $id, $e := $s.Source.Entries}}{{if and $e.Live (not $e.Live.Unlisted)}}
         <label><input name="nav" type="checkbox" value="{{$id}}" {{if contains $s.Source.Nav $id}}checked{{end}}>{{$e.Live.Title}}</label>
         {{end}}{{end}}
     </details>
-    <h2 id="themes">Site theme</h2>
+    <details><summary>Links and RSS</summary>
+        <label><input type="checkbox" name="backlinks" {{if $s.Source.Backlinks}}checked{{end}}> Show links from other entries</label>
+        <label><input type="checkbox" name="feed_summary" {{if $s.Source.FeedSummary}}checked{{end}}> Send only the description in RSS instead of the full entry</label>
+        <label><input type="checkbox" name="disable_rename" {{if $s.Source.DisableRename}}checked{{end}}> Keep original wiki link text when renaming entries</label>
+    </details>
+    <button class="primary">Publish settings</button>
+</form>
+</section>
+<section id="themes">
+<h2 id="theme-title">Site theme</h2>
+<form class="stack" method="post" action="/dashboard/settings">
+    {{.Global.CSRFField}}
+    <input type="hidden" name="section" value="themes">
     <p>Choose a look for readers. Preview a sample before publishing.</p>
-    <div class="theme-grid" role="radiogroup" aria-labelledby="themes">
+    <div class="theme-grid" role="radiogroup" aria-labelledby="theme-title">
         {{range .Data.Themes}}
         <label class="theme-card">
             <span><iframe sandbox loading="lazy" title="{{.Name}} sample" aria-hidden="true" tabindex="-1" src="/dashboard/theme/{{.ID}}"></iframe></span>
@@ -55,29 +66,58 @@
         <label>Width<select name="width"><option value="">Standard</option><option value="narrow" {{if eq $s.Source.Width "narrow"}}selected{{end}}>Narrow</option><option value="wide" {{if eq $s.Source.Width "wide"}}selected{{end}}>Wide</option></select></label>
     </div>
     <details><summary>Custom CSS</summary><textarea name="css" rows="8" aria-label="Custom CSS">{{$s.Source.CSS}}</textarea></details>
-    <button class="primary">Publish settings</button>
-    <button formaction="/dashboard/theme" formtarget="_blank" formnovalidate>Preview theme {{template "icon" "out"}}</button>
+    <div class="bar">
+        <button class="primary">Publish theme</button>
+        <button formaction="/dashboard/theme" formtarget="_blank" formnovalidate>Preview theme {{template "icon" "out"}}</button>
+    </div>
 </form>
 </section>
 <section id="types">
 <h2>Entry types</h2>
-<p>Give a collection its own fields and publishing rules. For a bookshelf, try <code>book</code> with the prefix <code>books</code> and fields <code>author:text, rating:number</code>.</p>
+<p>Give each kind of writing its own fields, address and publishing rules.</p>
+<div class="type-list">
 {{range $name, $spec := $s.Source.Types}}
-<details><summary>{{$name}}</summary>
+<details><summary>{{label $name}} <small>{{if $spec.Prefix}}/{{$spec.Prefix}}/ · {{end}}{{len $spec.Fields}} {{if eq (len $spec.Fields) 1}}field{{else}}fields{{end}}</small></summary>
 <form method="post" action="/dashboard/type" class="stack">
     {{$.Global.CSRFField}}
     <input type="hidden" name="name" value="{{$name}}">
     {{template "type-fields" $spec}}
-    <button>Publish changes to {{$name}}</button>
+    <button class="primary">Publish changes to {{label $name}}</button>
 </form></details>
 {{end}}
-<details><summary>New entry type</summary>
+</div>
+<h3>New entry type</h3>
+<div class="starters" hidden>
+    <button type="button" data-starter="">{{template "icon" "plus"}}Start from scratch</button>
+    <div class="bar" role="group" aria-labelledby="preset-label">
+        <span id="preset-label">Or use a preset:</span>
+        <button type="button" data-starter="book">Book</button>
+        <button type="button" data-starter="movie">Movie</button>
+        <button type="button" data-starter="recipe">Recipe</button>
+    </div>
+    <small>Presets fill in the form. You can change the name, fields and publishing rules before saving.</small>
+</div>
+<details id="newType"><summary>Start from scratch</summary>
 <form method="post" action="/dashboard/type" class="stack">
     {{.Global.CSRFField}}
-    <label>Name <input required name="name" pattern="[a-z][a-z0-9_]{0,39}" placeholder="book"></label>
+    <input type="hidden" name="create" value="on">
+    <label>Entry type name <input required name="name" pattern="[a-z][a-z0-9_]{0,39}" placeholder="reading_notes" autocapitalize="none" title="Start with a lowercase letter. Use lowercase letters, numbers and underscores."></label>
     {{template "type-fields" (index $s.Source.Types "__new")}}
-    <button class="primary">Create type</button>
+    <div class="bar">
+        <button class="primary">Create type</button>
+        <button type="button" class="quiet" id="cancelType" hidden>Cancel</button>
+    </div>
 </form></details>
+<template id="fieldRow">
+    <div class="field-row">
+        <input aria-label="Field name" required maxlength="40" pattern="[a-zA-Z][a-zA-Z0-9_ ]{0,39}" title="Start with a letter. Use letters, numbers, spaces and underscores." placeholder="Field name">
+        <select aria-label="Field type">
+            <option value="text">Text</option><option value="number">Number</option>
+            <option value="date">Date</option><option value="url">URL</option>
+        </select>
+        <button type="button" class="quiet danger" aria-label="Remove field">{{template "icon" "close"}}</button>
+    </div>
+</template>
 </section>
 <section id="snippets">
 <h2>Snippets</h2>
@@ -209,6 +249,7 @@ All posts: &lt;%= archive() %&gt;
 {{define "scripts"}}
 <script src="/assets/js/passkeys.js"></script>
 <script src="/assets/js/highlight.js"></script>
+<script src="/assets/js/types.js"></script>
 <script>
   const mirror = document.querySelector('#mirror');
   if (mirror) {
@@ -250,18 +291,33 @@ All posts: &lt;%= archive() %&gt;
       message.textContent = 'Enable browser storage to remember this choice.';
     }
   };
-  function highlightSection() {
-    for (const link of document.querySelectorAll('.settings nav a')) {
-      if (link.hash === (location.hash || '#site')) link.setAttribute('aria-current', 'location');
+  const sections = [...document.querySelectorAll('.settings nav a')];
+  const picker = document.querySelector('#sectionPicker');
+  for (const link of sections) picker.add(new Option(link.textContent, link.hash));
+  picker.hidden = false;
+  picker.onchange = () => location.hash = picker.value;
+  function showSection() {
+    const hash = location.hash === '#main' ? picker.value : location.hash;
+    const active = sections.find(link => link.hash === hash) || sections[0];
+    picker.value = active.hash;
+    for (const link of sections) {
+      document.getElementById(link.hash.slice(1)).hidden = link !== active;
+      if (link === active) link.setAttribute('aria-current', 'location');
       else link.removeAttribute('aria-current');
     }
+    if (location.hash === active.hash) window.scrollTo(0, 0);
   }
-  highlightSection();
-  window.addEventListener('hashchange', highlightSection);
-  for (const form of document.querySelectorAll('.settings form:not([action="/dashboard/delete-account"])')) {
+  showSection();
+  window.addEventListener('hashchange', showSection);
+  const settingsForms = [...document.querySelectorAll('.settings form:not([action="/dashboard/delete-account"])')];
+  const values = form => new URLSearchParams(new FormData(form)).toString();
+  const initial = new Map(settingsForms.map(form => [form, values(form)]));
+  for (const form of settingsForms) {
     form.onsubmit = async event => {
       if (event.submitter?.formTarget === '_blank') return;
       event.preventDefault();
+      const other = settingsForms.find(f => f !== form && values(f) !== initial.get(f));
+      if (other && !confirm(`Saving will discard other unsaved changes in ${other.closest('section').querySelector('h2').textContent}. Continue?`)) return;
       const button = event.submitter;
       const section = form.closest('section');
       section.querySelector('.notice')?.remove();
@@ -283,11 +339,11 @@ All posts: &lt;%= archive() %&gt;
     };
   }
   const saved = new URLSearchParams(location.search).get('saved');
-  if (['site', 'domains', 'backups', 'types', 'snippets'].includes(saved)) {
+  if (['site', 'themes', 'domains', 'backups', 'types', 'snippets'].includes(saved)) {
     const note = document.createElement('p');
     note.className = 'notice';
     note.setAttribute('role', 'status');
-    note.textContent = saved === 'site' ? 'Site settings published.' : 'Settings saved.';
+    note.textContent = saved === 'site' ? 'Site settings published.' : saved === 'themes' ? 'Theme published.' : 'Settings saved.';
     document.getElementById(saved).querySelector('h2').after(note);
     history.replaceState(null, '', location.pathname + location.hash);
   }
@@ -396,10 +452,21 @@ All posts: &lt;%= archive() %&gt;
 {{end}}
 {{define "type-fields"}}
     <label>Path prefix<input name="prefix" value="{{.Prefix}}" placeholder="books"></label>
-    <label>Fields<input name="fields" value="{{range $name,$kind:=.Fields}}{{$name}}:{{$kind}}, {{end}}"><small>Comma-separated name:type pairs. Types: text, number, date, url. Existing fields must be kept.</small></label>
-    <label><input name="archive" type="checkbox" {{if .Archive}}checked{{end}}> Include in recent posts and archive</label>
-    <label><input name="feed" type="checkbox" {{if .Feed}}checked{{end}}> Include in RSS</label>
-    <label><input name="search" type="checkbox" {{if .Search}}checked{{end}}> Include in site search</label>
-    <label>Markdown layout<textarea name="template" rows="4" placeholder="{{`{{content}}`}}">{{.Layout}}</textarea>
-        <small>Optional. Put {{`{{content}}`}} where the entry goes. Add Lua expressions if enabled.</small></label>
+    <div class="field-builder">
+        <strong>Fields</strong>
+        <label><input aria-label="Fields" name="fields" value="{{range $name,$kind:=.Fields}}{{$name}}:{{$kind}}, {{end}}"><small>Comma-separated name:type pairs. Types: text, number, date, url.</small></label>
+        <div class="field-rows"></div>
+        <button type="button" class="add-field" hidden>{{template "icon" "plus"}}Add field</button>
+        <small>Field names and types are fixed once saved.</small>
+    </div>
+    <label><input name="show_fields" type="checkbox" {{if .ShowFields}}checked{{end}}> Show filled fields above the entry when published</label>
+    <details><summary>Where to include entries</summary>
+        <label><input name="archive" type="checkbox" {{if .Archive}}checked{{end}}> Recent posts and archive</label>
+        <label><input name="feed" type="checkbox" {{if .Feed}}checked{{end}}> RSS</label>
+        <label><input name="search" type="checkbox" {{if .Search}}checked{{end}}> Site search</label>
+    </details>
+    <details><summary>Markdown layout</summary>
+        <textarea name="template" aria-label="Markdown layout" rows="4" placeholder="{{`{{content}}`}}">{{.Layout}}</textarea>
+        <small>Optional. Put {{`{{content}}`}} where the entry goes. Add Lua expressions if enabled.</small>
+    </details>
 {{end}}

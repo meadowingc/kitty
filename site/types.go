@@ -11,9 +11,49 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/yuin/goldmark/util"
 )
 
 var fieldName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
+
+func fieldLabel(key string) string {
+	label := strings.Join(strings.Fields(strings.ReplaceAll(key, "_", " ")), " ")
+	if label == "" {
+		return ""
+	}
+	return strings.ToUpper(label[:1]) + label[1:]
+}
+
+func fieldSummary(spec database.EntryType, values map[string]string) string {
+	if !spec.ShowFields {
+		return ""
+	}
+	var b strings.Builder
+	for _, key := range sortedKeys(spec.Fields) {
+		value := strings.Join(strings.Fields(values[key]), " ")
+		if value == "" {
+			continue
+		}
+		fmt.Fprintf(&b, "**%s:** ", fieldLabel(key))
+		if spec.Fields[key] == "url" && !strings.ContainsAny(value, "<> ") &&
+			(strings.HasPrefix(value, "https://") || strings.HasPrefix(value, "http://")) {
+			fmt.Fprintf(&b, "<%s>", value)
+		} else {
+			for i := 0; i < len(value); i++ {
+				if util.IsPunct(value[i]) {
+					b.WriteByte('\\')
+				}
+				b.WriteByte(value[i])
+			}
+		}
+		b.WriteString("  \n")
+	}
+	if b.Len() > 0 {
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
 
 func commaList(input string) []string {
 	var list []string
@@ -27,14 +67,18 @@ func commaList(input string) []string {
 
 func updateType(r *http.Request, src *database.Source) error {
 	name := strings.TrimSpace(r.FormValue("name"))
+	if _, exists := src.Types[name]; exists && r.FormValue("create") == "on" {
+		return fmt.Errorf("%s already exists. Choose a different name", fieldLabel(name))
+	}
 	spec := database.EntryType{
 		Archive: r.FormValue("archive") == "on", Feed: r.FormValue("feed") == "on", Search: r.FormValue("search") == "on",
-		Prefix: strings.Trim(r.FormValue("prefix"), "/ "), Layout: r.FormValue("template"), Fields: map[string]string{},
+		ShowFields: r.FormValue("show_fields") == "on",
+		Prefix:     strings.Trim(r.FormValue("prefix"), "/ "), Layout: r.FormValue("template"), Fields: map[string]string{},
 	}
 	for _, pair := range commaList(r.FormValue("fields")) {
 		key, kind, _ := strings.Cut(pair, ":")
 		if spec.Fields[key] != "" {
-			return errors.New("duplicate field")
+			return fmt.Errorf("duplicate field: %s", key)
 		}
 		spec.Fields[key] = strings.TrimSpace(kind)
 	}

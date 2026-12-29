@@ -9,13 +9,22 @@ An entry has a stable ID, a type and independent working, published and
 optionally scheduled revisions. Two revisions may have different paths.
 An entry's title is not its address: suggest a path when publishing, then
 keep it until the author changes it. Reserve generated paths and redirects.
-Post and page are the built-in types. **Settings → Entry types** also lets
-you create, for example, `book` with prefix `books`, fields `author:text,
-rating:number, finished:date, source:url`, and its own archive, feed and
-search rules. The editor shows those fields in Entry settings. Values are
-stored as strings, with validation on save. When using [Lua](customization.md),
-a Markdown layout such as `By <%= entry.fields.author %>` followed by a
-blank line and `{{content}}` adds the author to every book.
+Post and Page are built in. Under **Settings → Entry types**, start from
+scratch or use a preset to fill in the form. For example, you can use the
+Book preset and name your type `reading_notes`. Adjust the path prefix, add text, number,
+date or URL fields, and choose whether to include entries in the archive,
+RSS and search. Field names and types are fixed once saved. For example,
+“Finished date” becomes `finished_date` in the source and in Lua.
+
+Use the arrow next to **New entry** to start a book or another type.
+Change the type in **Entry settings**. Fields appear below the title,
+outside Focus mode. Values are stored as strings and validated on save.
+
+**Show filled fields above the entry** publishes nonempty values without
+requiring code. The Book, Movie and Recipe presets enable it; existing types are unchanged.
+For custom formatting, leave it off and use a Markdown layout with
+[Lua](customization.md). For example, `By <%= entry.fields.author %>`
+followed by a blank line and `{{content}}` adds the author to every book.
 
 | Action | Working copy | Live output |
 | --- | --- | --- |

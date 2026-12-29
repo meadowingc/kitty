@@ -16,7 +16,8 @@ import (
 
 // Use the actual router, host dispatch and CSRF middleware, not a parallel
 // test-only implementation. The browser resolves *.localhost on loopback.
-func TestWritingInBrowser(t *testing.T) {
+func writingBrowser(t *testing.T) (*rod.Page, string, string) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("headless browser")
 	}
@@ -28,7 +29,7 @@ func TestWritingInBrowser(t *testing.T) {
 	t.Setenv("KITTY_SITE_SUFFIX", "localhost")
 	t.Setenv("KITTY_UPLOADS", "1")
 	srv := httptest.NewUnstartedServer(nil)
-	defer srv.Close()
+	t.Cleanup(srv.Close)
 	port := strings.Split(srv.Listener.Addr().String(), ":")[1]
 	app := "http://localhost:" + port
 	t.Setenv("KITTY_APP_URL", app)
@@ -36,12 +37,59 @@ func TestWritingInBrowser(t *testing.T) {
 	srv.Start()
 	l := launcher.New().Headless(true)
 	browser := rod.New().ControlURL(l.MustLaunch()).MustConnect()
-	defer browser.MustClose()
+	t.Cleanup(browser.MustClose)
 	p := browser.MustPage().Timeout(25 * time.Second)
 	p.MustNavigate(app + "/signup")
 	p.MustElement("#username").MustInput("alice")
 	p.MustElement("#password").MustInput("hello-browser")
 	p.MustElement("button[type=submit]").MustClick()
+	p.MustElement(".new-entry")
+	return p, app, "http://alice.localhost:" + port
+}
+
+func TestEntryTypesInBrowser(t *testing.T) {
+	p, app, origin := writingBrowser(t)
+	p.MustElement(".new-entry summary").MustClick()
+	p.MustElement(`a[href="/dashboard/settings#types"]`).MustClick()
+	p.MustElement(`[data-starter=book]`).MustClick()
+	p.MustElement("#newType .add-field").MustClick()
+	p.MustElement("#newType .field-row:last-child input").MustInput("Original language")
+	p.MustElement("#newType .primary").MustClick()
+	p.MustElement("#types .notice").MustWaitVisible()
+	p.MustSetViewport(390, 844, 1, true)
+	p.MustElement("#sectionPicker").MustSelect("Themes")
+	p.MustElement("#themes").MustWaitVisible()
+	if !p.MustEval(`() => document.querySelectorAll('.settings section:not([hidden])').length === 1`).Bool() {
+		t.Fatal("only the chosen settings section should be visible")
+	}
+	p.MustNavigate(app + "/dashboard")
+	p.MustElement(".new-entry summary").MustClick()
+	p.MustElement(`a[href="/dashboard/entry/new?type=book"]`).MustClick()
+	p.MustElement(`[name=field_book_author]`).MustInput("Ursula K. Le Guin")
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+	p.MustReload()
+	p.MustElement(`[data-fields=book] summary`).MustClick()
+	if got := p.MustElement(`[name=field_book_author]`).MustProperty("value").Str(); got != "Ursula K. Le Guin" {
+		t.Fatal("field-only draft lost its author")
+	}
+	p.MustElement(`[name=field_book_original_language]`).MustInput("English")
+	p.MustElement("#title").MustInput("A Wizard of Earthsea")
+	p.MustElement("#paper textarea").MustInput("My review")
+	p.MustElement("#focusMode").MustClick()
+	p.MustElement(`[data-fields=book]`).MustWaitInvisible()
+	p.MustElement("#focusMode").MustClick()
+	p.MustElement(`[data-action=publish]`).MustClick()
+	p.MustElement("#copyPermalink")
+	p.MustNavigate(origin + "/books/a-wizard-of-earthsea/")
+	got := p.MustElement("article").MustText()
+	if !strings.Contains(got, "Author: Ursula K. Le Guin") || !strings.Contains(got, "Original language: English") ||
+		strings.Contains(got, "Rating:") || !strings.Contains(got, "My review") {
+		t.Fatal(got)
+	}
+}
+
+func TestWritingInBrowser(t *testing.T) {
+	p, app, origin := writingBrowser(t)
 	p.MustElement(`a[href="/dashboard/entry/new"]`).MustClick()
 	p.MustSetViewport(390, 844, 1, true)
 	textarea := p.MustElement("#paper textarea")
@@ -62,11 +110,11 @@ func TestWritingInBrowser(t *testing.T) {
 	p.MustElement("#title").MustInput("First")
 	p.MustElement(`[data-action="publish"]`).MustClick()
 	p.MustWait(`() => !!document.querySelector('[data-action=unpublish]')`)
-	live := "http://alice.localhost:" + port + "/first/"
+	live := origin + "/first/"
 	if href := p.MustElement(".notice a").MustProperty("href").Str(); href != live {
 		t.Fatalf("published entry points to %q, want %q", href, live)
 	}
-	permalink := "http://alice.localhost:" + port + "/_/" + p.MustEval(`() => document.querySelector('#writer').dataset.id`).Str() + "/"
+	permalink := origin + "/_/" + p.MustEval(`() => document.querySelector('#writer').dataset.id`).Str() + "/"
 	p.MustEval(`() => {
 		Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{
 			writeText: async text => { window.copied = text; }
@@ -108,7 +156,7 @@ func TestWritingInBrowser(t *testing.T) {
 		p.MustActivate()
 	}
 	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
-	public := browser.MustPage().Timeout(10 * time.Second)
+	public := p.Browser().MustPage().Timeout(10 * time.Second)
 	public.MustNavigate(live)
 	if got := public.MustElement("small a[rel=bookmark]").MustProperty("href").Str(); got != permalink {
 		t.Fatalf("date points to %q, want %q", got, permalink)

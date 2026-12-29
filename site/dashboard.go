@@ -36,7 +36,10 @@ func renderPage(w http.ResponseWriter, r *http.Request, name string, data any, s
 	if name == "signup" && status != http.StatusForbidden {
 		global["InviteCode"] = r.PostForm.Get("invite")
 	}
-	t, err := template.New("layout.html").Funcs(template.FuncMap{"join": strings.Join, "origin": Origin, "short": shortOrigin, "contains": slices.Contains[[]string, string]}).ParseFiles("templates/layout.html", "templates/"+name+".html")
+	t, err := template.New("layout.html").Funcs(template.FuncMap{
+		"join": strings.Join, "origin": Origin, "short": shortOrigin,
+		"contains": slices.Contains[[]string, string], "label": fieldLabel,
+	}).ParseFiles("templates/layout.html", "templates/"+name+".html")
 	var b bytes.Buffer
 	if err == nil {
 		err = t.Execute(&b, map[string]any{"Global": global, "Data": data})
@@ -162,7 +165,15 @@ func dashboard(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, "/dashboard/entry/"+draftID, http.StatusSeeOther)
 				return
 			}
-			e = &database.Entry{Draft: &database.Revision{ID: draftID, Type: "post", Language: "en"}}
+			kind := r.URL.Query().Get("type")
+			if kind == "" {
+				kind = "post"
+			}
+			if _, ok := s.Source.Types[kind]; !ok {
+				http.NotFound(w, r)
+				return
+			}
+			e = &database.Entry{Draft: &database.Revision{ID: draftID, Type: kind, Language: "en"}}
 		}
 		if e == nil || e.Trashed {
 			http.NotFound(w, r)
@@ -430,12 +441,26 @@ func settings(w http.ResponseWriter, r *http.Request) {
 	default:
 		err = change(s.UserID, func(tx *gorm.DB, current *database.Site) (string, bool, error) {
 			src := &current.Source
-			if err := updateAppearance(r, src); err != nil {
-				return "", false, err
+			section := r.FormValue("section")
+			if section != "site" {
+				if err := updateAppearance(r, src); err != nil {
+					return "", false, err
+				}
+				src.CSS = sanitizeCustomCSS(r.FormValue("css"))
+				if section == "themes" {
+					return "Update site theme", true, nil
+				}
+			}
+			if section == "site" || r.PostForm.Has("theme") {
+				src.Nav = r.PostForm["nav"]
+				for _, id := range src.Nav {
+					if e := src.Entries[id]; e == nil || e.Live == nil || e.Live.Unlisted {
+						return "", false, errors.New("choose published, listed navigation links")
+					}
+				}
 			}
 			src.Title = strings.TrimSpace(r.FormValue("title"))
 			src.Header = r.FormValue("header")
-			src.CSS = sanitizeCustomCSS(r.FormValue("css"))
 			src.Home = r.FormValue("home")
 			if src.Title == "" {
 				return "", false, errors.New("set a site title")

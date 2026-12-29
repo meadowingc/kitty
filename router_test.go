@@ -321,6 +321,27 @@ func TestAccountBoundary(t *testing.T) {
 	f.signup("bob")
 }
 
+func TestIndependentSettingsSections(t *testing.T) {
+	f := newFixture(t)
+	f.signup("river")
+	id := uuid.NewString()
+	path := "/dashboard/entry/" + id
+	f.request(f.host, path, url.Values{"version": {"0"}, "action": {"save"}, "type": {"page"}, "title": {"About"}}, 200)
+	f.request(f.host, path, url.Values{"version": {"1"}, "action": {"publish"}}, 200)
+	const settings = "/dashboard/settings"
+	f.request(f.host, settings, url.Values{"section": {"site"}, "title": {"Journal"}, "nav": {id}}, 303)
+	f.request(f.host, settings, url.Values{"section": {"themes"}, "theme": {"garden"}, "css": {"h1{color:salmon}"}}, 303)
+	home := f.request("river.k.example.org", "/", nil, 200).Body.String()
+	if !strings.Contains(home, "Journal") || !strings.Contains(home, `href="/about/"`) {
+		t.Fatal("publishing a theme lost site settings")
+	}
+	f.request(f.host, settings, url.Values{"section": {"site"}, "title": {"Notebook"}}, 303)
+	home = f.request("river.k.example.org", "/", nil, 200).Body.String()
+	if strings.Contains(home, `href="/about/"`) || !strings.Contains(home, "#eff5e8") || !strings.Contains(home, "salmon") {
+		t.Fatal("site settings should clear unchecked navigation links but retain the theme and custom CSS")
+	}
+}
+
 func TestTemplatePublicationBoundary(t *testing.T) {
 	f := newFixture(t)
 	f.signup("river")

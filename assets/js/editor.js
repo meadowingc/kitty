@@ -43,6 +43,7 @@
   function updateFields() {
     const type = form.elements.type;
     for (const panel of form.querySelectorAll('[data-fields]')) {
+      if (panel.hidden && panel.dataset.fields === type.value) panel.open = true;
       panel.hidden = panel.dataset.fields !== type.value;
       for (const input of panel.querySelectorAll('input')) input.disabled = panel.hidden;
     }
@@ -54,7 +55,8 @@
   function changed() {
     $('#pathExample').textContent = form.elements.path.value.replace(/^\/+/, '') || '…';
     updateFields();
-    if (!version && !body.value && !title.value && !dirty) return;
+    if (!version && !body.value && !title.value && !dirty &&
+        !Array.from(form.querySelectorAll('[data-fields] input:enabled')).some(input => input.value)) return;
     publish.disabled = false;
     $('#draft').hidden = false;
     if (!version) history.replaceState(null, '', `/dashboard/entry/new?draft=${id}`);

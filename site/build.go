@@ -189,10 +189,12 @@ func renderSite(src database.Source, media Tree, origin string, refs references,
 			copy.Body = body
 			scriptData[id] = data
 		}
-		bodies[id] = idx.render(src, &copy, false)
+		// Field values are plain data, not Lua or wiki link source.
+		summary := fieldSummary(src.Types[r.Type], r.Fields)
+		bodies[id] = summary + idx.render(src, &copy, false)
 		if preview && id == previewID {
 			// Keep editor-only links out of the Gemini preview and feeds.
-			previewBody = idx.render(src, &copy, true)
+			previewBody = summary + idx.render(src, &copy, true)
 		}
 	}
 	markdown := goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Footnote), goldmark.WithParserOptions(parser.WithAutoHeadingID()))
