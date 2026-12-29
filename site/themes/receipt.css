@@ -1,0 +1,44 @@
+:root {
+  color-scheme: light;
+  --paper: #fffdf6; --ink: #222025; --accent: #b32915; --muted: #5b5862; --rule: #969299;
+  background: #c7d1cc;
+  padding: clamp(.75rem, 5vw, 4rem) 3vw;
+}
+body {
+  position: relative;
+  max-width: 58ch;
+  padding: 2.5rem clamp(1rem, 5vw, 3.5rem) 3rem;
+  box-shadow: 0 .6rem 1.8rem #263d3426;
+  font: clamp(1rem, 1.8vw, 1.125rem)/1.65 ui-monospace, monospace;
+}
+body::before, body::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 7px;
+  background: conic-gradient(from 135deg at top, var(--paper) 90deg, transparent 0) 0 0 / 14px 7px round;
+}
+body::before { bottom: 100% }
+body::after { top: 100%; transform: rotate(180deg) }
+nav, small, footer, .tag { font-family: ui-monospace, monospace }
+body > nav { justify-content: center; gap: .6rem 1.25rem; border-bottom: 2px dashed var(--rule); text-transform: uppercase }
+body > nav :is(a:first-child, strong) {
+  width: 100%;
+  margin: 0;
+  text-align: center;
+  font: bold 1.35rem/1.4 ui-monospace, monospace;
+  letter-spacing: .18em;
+  color: var(--ink);
+}
+h1, h2, h3 { text-transform: uppercase; letter-spacing: .055em }
+h1 { font-size: clamp(1.35rem, 3.5vw, 1.75rem); font-weight: bold; text-align: center }
+main > small { display: block; text-align: center }
+h2 { font-size: 1.1em; text-align: center; overflow: hidden }
+h2::before, h2::after { content: ""; display: inline-block; width: 50%; vertical-align: middle; border-top: 2px dashed var(--rule) }
+h2::before { margin: 0 .7em 0 -50% }
+h2::after { margin: 0 -50% 0 .7em }
+blockquote { margin-inline: 0; padding: .8em 1em; border: 2px dashed var(--rule); font-style: normal }
+blockquote > p:only-child { margin: 0 }
+main > ul li { border-bottom-style: dashed }
+main > ul a { text-decoration: underline }
+footer { border-top: 2px dashed var(--rule); padding-top: 1em }

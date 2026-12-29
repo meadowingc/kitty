@@ -2,6 +2,7 @@ package site
 
 import (
 	"bytes"
+	_ "embed"
 	"errors"
 	"html/template"
 	"kitty/database"
@@ -19,6 +20,18 @@ type theme struct {
 	CSS      template.CSS
 }
 
+//go:embed themes/receipt.css
+var receiptCSS template.CSS
+
+//go:embed themes/transit.css
+var transitCSS template.CSS
+
+//go:embed themes/dusk.css
+var duskCSS template.CSS
+
+//go:embed themes/poster.css
+var posterCSS template.CSS
+
 // The gallery and the standalone builder use the very same styles.
 var themes = []theme{
 	{"paper", "Paper", ""},
@@ -27,6 +40,10 @@ var themes = []theme{
 	{"coral", "Coral", `:root{color-scheme:light;--paper:#fff0e8;--ink:#4f2031;--accent:#af2d37;--muted:#804651;--rule:#daad9d}nav{border-top:6px solid var(--accent);padding-top:1rem}h1{font-weight:bold;color:var(--accent)}body{font-family:system-ui,sans-serif}`},
 	{"terminal", "Terminal", `:root{color-scheme:dark;--paper:#14221d;--ink:#e2fada;--accent:#bcf084;--muted:#abc3b3;--rule:#637667}body,nav,nav a:first-child,small,.tag,footer{font-family:monospace}nav{border-bottom-style:dashed}h1{font-size:2em}h1:before{content:"> ";color:var(--accent)}`},
 	{"folio", "Folio", `:root{color-scheme:light;--paper:white;--ink:#141415;--accent:#1945bf;--muted:#525255;--rule:#242426}nav a:first-child{font-style:italic}nav{border-bottom:2px solid}h1{font-size:clamp(2.6rem,7vw,4.6rem);letter-spacing:-.06em}main>ul a{text-decoration:underline}`},
+	{"receipt", "Receipt", receiptCSS},
+	{"transit", "Transit", transitCSS},
+	{"dusk", "Dusk", duskCSS},
+	{"poster", "Poster", posterCSS},
 }
 
 var fonts = map[string]string{"serif": "Georgia,serif", "sans": "system-ui,sans-serif", "mono": "monospace"}

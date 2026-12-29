@@ -1,0 +1,39 @@
+:root {
+  color-scheme: dark;
+  --paper: #171522; --ink: #fff1dc; --accent: #edbaff; --muted: #c1b4cc; --rule: #46384f;
+  background: var(--paper) radial-gradient(ellipse 42rem 25rem at 50% 0, #392841, transparent) no-repeat;
+}
+body { background: transparent }
+body > nav {
+  justify-content: center;
+  border: 0;
+  text-transform: uppercase;
+  font-size: .82rem;
+  letter-spacing: .16em;
+  gap: 1rem 1.6rem;
+  container-type: inline-size;
+}
+body > nav a { color: var(--muted) }
+body > nav :is(a:first-child, strong) {
+  width: 100%;
+  margin: 0;
+  text-align: center;
+  color: var(--ink);
+  font: italic clamp(2rem, 10cqi, 5.5rem)/1.1 Georgia, serif;
+  text-transform: none;
+  letter-spacing: -.055em;
+}
+h1, h2, h3 { font-weight: normal; letter-spacing: -.04em }
+h1 { font-size: clamp(2.5rem, 6vw, 4.25rem); text-wrap: balance }
+blockquote {
+  margin: 2em 0;
+  padding: 1.2em 1.5em;
+  background: #eecaff09;
+  border: 1px solid var(--rule);
+  border-radius: .65rem;
+  font-size: 1.1em;
+}
+blockquote > p:only-child { margin: 0 }
+main > ul li { padding-block: .85em }
+main > ul a { color: var(--ink); font-size: 1.2em }
+main > ul a:hover { color: var(--accent) }

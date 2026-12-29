@@ -1,0 +1,75 @@
+:root {
+  color-scheme: light;
+  --paper: #f5f3ed; --ink: #1b1b19; --accent: #006754; --muted: #595953; --rule: #c9c8be;
+  --line: #009878;
+}
+body { font-family: system-ui, sans-serif }
+body > nav {
+  background: var(--ink);
+  color: var(--paper);
+  border: 0;
+  border-radius: .65rem;
+  padding: .85rem 1.2rem;
+  gap: .65rem 1.25rem;
+  font-weight: 650;
+  box-sizing: border-box;
+}
+body > nav a { color: inherit }
+body > nav :is(a:first-child, strong) {
+  display: flex;
+  justify-content: inherit;
+  align-items: center;
+  gap: .55em;
+  margin-right: auto;
+  color: white;
+  font: 800 1.4rem/1.2 system-ui, sans-serif;
+  letter-spacing: -.04em;
+}
+@media (max-width: 35rem) {
+  body > nav :is(a:first-child, strong) { width: 100% }
+}
+body > nav :is(a:first-child, strong)::before, h2::before, main > ul li::before {
+  content: "";
+  display: inline-block;
+  width: .85em;
+  height: .85em;
+  flex: none;
+  border-radius: 50%;
+  border: .15em solid white;
+  background: var(--line);
+}
+h1, h2, h3 { font-weight: 800; letter-spacing: -.045em }
+h2::before { width: .4em; height: .4em; border-color: var(--line); background: none; margin-right: .4em }
+blockquote {
+  margin-inline: 0;
+  padding: 1em 1.5em;
+  border: 0;
+  border-radius: .45rem;
+  background: repeating-linear-gradient(-45deg, var(--ink) 0 6px, transparent 6px 12px) left / .75rem 100% no-repeat #ffcf00;
+  font-style: normal;
+  font-weight: 650;
+}
+blockquote > p:only-child { margin: 0 }
+main > ul li { position: relative; border: 0; padding: .65em 0 .65em 2em; font-weight: 750 }
+main > ul li::before {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 1.15em;
+  height: 1.15em;
+  top: .95em;
+  left: 0;
+  border-color: var(--ink);
+  background: var(--paper);
+}
+main > ul li:has(~ li:not([hidden]))::after {
+  content: "";
+  position: absolute;
+  left: .45em;
+  top: 1.5em;
+  bottom: -1.5em;
+  width: .25em;
+  background: var(--line);
+}
+main > ul a { color: var(--ink) }
+main > ul a:hover { text-decoration: underline var(--line) }

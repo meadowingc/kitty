@@ -1,8 +1,8 @@
 # Optional customization
 
-**Settings → Themes** has six starting points: Paper, Garden, Midnight,
-Coral, Terminal and Folio. Combine a theme with a layout, typeface, column
-width and your own CSS. Preview renders a sample in a separate tab.
+**Settings → Themes** offers Paper, Garden, Midnight, Coral, Terminal,
+Folio, Receipt, Transit, Dusk and Poster. Combine a theme with a layout,
+typeface, column width and your own CSS. Preview renders a sample in a separate tab.
 **Publish settings** applies the choices to your site. Under Site, choose
 which published entries to link in the navigation. The dashboard's own
 Auto/Light/Dark preference is under **Account**, per browser and account.

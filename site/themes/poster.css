@@ -1,0 +1,44 @@
+:root {
+  color-scheme: light;
+  --paper: #ffcf32; --ink: #12110f; --accent: #841b0d; --muted: #49340d; --rule: var(--ink);
+}
+body > nav {
+  container-type: inline-size;
+  gap: .6rem;
+  border-bottom: .3rem solid;
+  padding-bottom: 1.3rem;
+  color: var(--ink);
+  text-transform: uppercase;
+  font-weight: 800;
+}
+body > nav :is(a:first-child, strong), h1, h2, h3 {
+  font-family: system-ui, sans-serif;
+  font-weight: 900;
+  letter-spacing: -.065em;
+  line-height: 1;
+}
+body > nav :is(a:first-child, strong) {
+  width: 100%;
+  margin: 0 0 .5rem;
+  color: var(--ink);
+  font-size: clamp(1.8rem, 11cqi, 6.5rem);
+}
+body > nav a:not(:first-child) { padding: .35em .7em; background: var(--ink); color: var(--paper); font-size: .85rem }
+body > nav a:not(:first-child):hover { background: var(--accent); color: white }
+h1 { font-size: clamp(2.6rem, 7vw, 5rem); text-wrap: balance }
+h2 { font-size: 2em }
+main > small, .tag { font-weight: 750; text-transform: uppercase }
+blockquote {
+  margin: 2em 0;
+  padding: 1.5em;
+  background: #be2914;
+  color: white;
+  border: 0;
+  font-style: normal;
+  font-size: 1.15em;
+}
+blockquote a { color: inherit }
+blockquote > p:only-child { margin: 0 }
+main > ul li { border-bottom-width: 3px }
+main > ul a { color: var(--ink); font: 800 1.35em/1.2 system-ui, sans-serif; letter-spacing: -.04em }
+main > ul a:hover { color: var(--accent) }
