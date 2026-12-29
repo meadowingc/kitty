@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/input"
 	"github.com/go-rod/rod/lib/launcher"
 )
 
@@ -43,14 +44,14 @@ func TestWritingInBrowser(t *testing.T) {
 	p.MustElement("button[type=submit]").MustClick()
 	p.MustElement(`a[href="/dashboard/entry/new"]`).MustClick()
 	p.MustSetViewport(390, 844, 1, true)
-	input := p.MustElement("#paper textarea")
-	input.MustInput("**popcorn**")
-	input.MustEval(`function(){this.setSelectionRange(9,9)}`)
+	textarea := p.MustElement("#paper textarea")
+	textarea.MustInput("**popcorn**")
+	textarea.MustEval(`function(){this.setSelectionRange(9,9)}`)
 	p.MustEval(`() => document.querySelector('#paper textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'b',ctrlKey:true,bubbles:true,cancelable:true}))`)
 	if !p.MustEval(`() => {const e=document.querySelector('#paper textarea');return e.selectionStart===11 && e.value==='**popcorn**'}`).Bool() {
 		t.Fatal("Ctrl+B should exit the bold span without changing it")
 	}
-	input.MustSelectAllText()
+	textarea.MustSelectAllText()
 	p.MustElement("#paper textarea").MustInput("Body before title")
 	if p.MustEval(`() => document.documentElement.scrollWidth > innerWidth`).Bool() {
 		t.Fatal("editor overflows phone screen")
@@ -122,5 +123,17 @@ func TestWritingInBrowser(t *testing.T) {
 			&& document.querySelector('#paper textarea').value === source;
 	}`, source).Bool() {
 		t.Fatal("Lua highlighting changed source, line layout or Markdown code examples")
+	}
+
+	p.MustElement("#focusMode").MustClick()
+	p.MustInsertText("\n" + strings.Repeat("A long paragraph that wraps onto another line. ", 50))
+	p.Keyboard.MustType(input.KeyA)
+	p.MustWaitIdle()
+	if !p.MustEval(`() => {
+		const line = document.querySelector('#paper .overtype-preview').lastElementChild;
+		const bottom = line.getBoundingClientRect().bottom;
+		return bottom > 0 && bottom + parseFloat(getComputedStyle(line).lineHeight) < innerHeight;
+	}`).Bool() {
+		t.Fatal("focus mode should leave space below the active line")
 	}
 }

@@ -99,6 +99,11 @@
 #paper .overtype-toolbar-button:focus-visible { outline: 2px solid var(--accent) !important }
 .paper-foot { justify-content: space-between; gap: .2rem; padding-top: .5rem; border-top: 1px solid var(--line); font-size: .9rem; color: var(--muted) }
 .paper-foot button { font-size: inherit; color: inherit }
+:root:has(> body.focus) {
+    --writing-space: clamp(3rem, 13dvh, 6rem);
+    scroll-padding-bottom: var(--writing-space);
+}
+.focus .paper-foot { margin-top: var(--writing-space) }
 .focus .masthead, .focus footer, .focus .tools, .focus #writer .notice, .focus .shortcuts button:not(#focusMode), .focus #paper .overtype-toolbar { display: none !important }
 .focus .manuscript { background: transparent; border: none; box-shadow: none }
 .focus #paper .overtype-container { --bg-primary: var(--paper); --bg-secondary: var(--paper) }
