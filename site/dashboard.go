@@ -28,7 +28,8 @@ func RenderTemplate(w http.ResponseWriter, r *http.Request, name string, data an
 func renderPage(w http.ResponseWriter, r *http.Request, name string, data any, status int, message string) {
 	user := getSignedInUserOrNil(r)
 	global := map[string]any{
-		"Page": name, "Error": message, "Username": r.PostForm.Get("username"),
+		"Dashboard": user != nil && strings.HasPrefix(name, "dashboard/"),
+		"Page":      name, "Error": message, "Username": r.PostForm.Get("username"),
 		"Prefix": sitePrefix(), "Suffix": suffix(), "MaxHandleLength": maxHandleLength(),
 		"CurrentUser": user, "Invite": inviteOnly(), "Admin": user != nil && isAdmin(user.ID),
 		"CSRFToken": csrf.Token(r), "CSRFField": csrf.TemplateField(r),

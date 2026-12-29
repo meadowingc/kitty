@@ -4,8 +4,15 @@
 Folio, Receipt, Transit, Dusk and Poster. Combine a theme with a layout,
 typeface, column width and your own CSS. Preview renders a sample in a separate tab.
 **Publish settings** applies the choices to your site. Under Site, choose
-which published entries to link in the navigation. The dashboard's own
-Auto/Light/Dark preference is under **Account**, per browser and account.
+which published entries to link in the navigation.
+
+## Workspace themes
+
+**Settings → Workspace** changes only your dashboard and editor. Choose
+**Kitty** (the default) for Auto, Light or Dark appearance, **Pocket** for
+a monochrome LCD, **Desktop** for a retro window or **Terminal** for a
+dark, monospace editor. Kitty remembers your choice per account in this
+browser. It never changes your published site or exports.
 
 ## Snippets
 

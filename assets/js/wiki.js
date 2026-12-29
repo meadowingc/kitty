@@ -4,6 +4,7 @@ window.wikiHighlighter = (targets, bindings, missing) => {
   const enableLua = !!document.querySelector('#snippetsButton');
   const hint = document.querySelector('#wikiHint');
   const warning = document.querySelector('#wikiWarning');
+  const panels = document.querySelectorAll('#writer, .manuscript');
   let bound, unresolved, input, pointer, frame;
   let links = [];
 
@@ -58,10 +59,17 @@ window.wikiHighlighter = (targets, bindings, missing) => {
     }
     if (!active) return hideHint();
     const viewport = window.visualViewport;
-    const top = viewport?.offsetTop || 0;
-    const bottom = top + (viewport?.height || innerHeight);
+    let top = viewport?.offsetTop || 0;
+    let bottom = top + (viewport?.height || innerHeight);
+    // In Focus mode the manuscript can scroll independently of the page.
+    for (const panel of panels) {
+      if (getComputedStyle(panel).overflowY !== 'auto') continue;
+      const bounds = panel.getBoundingClientRect();
+      top = Math.max(top, bounds.top);
+      bottom = Math.min(bottom, bounds.bottom);
+    }
     const rect = active.span.getBoundingClientRect();
-    if (rect.bottom < top || rect.top > bottom) return hideHint();
+    if (rect.bottom <= top || rect.top >= bottom) return hideHint();
     const name = active.name.length > 60 ? active.name.slice(0, 60) + '…' : active.name;
     const message = `No unique match for “${name}”. Try a published path.`;
     if (hint.textContent !== message) hint.textContent = message;
@@ -95,7 +103,7 @@ window.wikiHighlighter = (targets, bindings, missing) => {
       pointer = {x: event.clientX, y: event.clientY};
       refresh();
     });
-    window.addEventListener('scroll', reposition);
+    window.addEventListener('scroll', reposition, true);
     window.addEventListener('resize', reposition);
     window.visualViewport?.addEventListener('resize', reposition);
     window.visualViewport?.addEventListener('scroll', reposition);

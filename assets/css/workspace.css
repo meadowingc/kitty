@@ -1,0 +1,247 @@
+@font-face {
+    font-family: Departure;
+    src: url('/assets/fonts/DepartureMono-Regular.woff2') format('woff2');
+    font-display: swap;
+}
+
+/* The same switch lives in the masthead and in the writing status bar. */
+#workspaceTheme { width: auto; max-width: 10rem; min-height: 40px; font-size: .94rem; padding: .4rem .6rem }
+.masthead .primary { margin-inline: auto }
+.workspace-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem }
+.workspace-grid label { padding: .5rem .5rem .8rem; border: 1px solid var(--line); border-radius: .65rem; cursor: pointer }
+.workspace-grid label:has(:checked) { box-shadow: 0 0 0 2px var(--accent) }
+.workspace-grid input { margin: 0 .45rem; accent-color: var(--action) }
+.workspace-grid span { display: grid; place-content: center; height: 7rem; margin-bottom: .7rem; border-radius: .35rem }
+.sample-kitty { background: #faf9f5; color: #5845a4; font: 1.7rem Georgia, serif }
+.sample-pocket { background: #ccc499; color: #383626; font: 1.25rem Departure, monospace; border: 12px solid #303130 }
+.sample-desktop { background: linear-gradient(#357772 24%, #242424 24%); color: #fdf5e7; font: 600 1.05rem Verdana, sans-serif; border: 6px outset #736b64 }
+.sample-terminal { background: #1d2021; color: #b8bb26; font: 1.15rem var(--mono); box-shadow: inset 0 -1rem #504945 }
+:root:not([data-workspace=kitty]) #workspace label:has(#mode) { display: none }
+#focusBar {
+    position: fixed; z-index: 110; inset: auto 0 0;
+    display: flex; align-items: center; gap: 1rem;
+    padding: .25rem 2vw calc(.25rem + env(safe-area-inset-bottom));
+    font-size: .9rem; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line);
+}
+#focusBar #workspaceTheme { margin-left: auto; background: transparent; color: inherit; border-color: transparent }
+#focusBar option { background: var(--panel); color: var(--ink) }
+#focusBar #focusMode { position: static; margin: 0; color: inherit; font-size: inherit }
+.focus .paper-foot { display: none }
+.focus #paper { margin-bottom: var(--writing-space) }
+.focus .shortcuts { padding: 0 }
+.focus #wikiSuggestions { bottom: 4rem }
+:root:has(body.focus) { scroll-padding-bottom: calc(var(--writing-space) + 3rem) }
+:root:not([data-workspace=kitty]) #paper .overtype-wrapper {
+    --instance-font-family: var(--writing-font) !important;
+    --instance-font-size: var(--writing-size, 18px) !important;
+    --instance-line-height: 1.55 !important;
+    --selection: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+:root:is([data-workspace=desktop], [data-workspace=terminal]) {
+    color-scheme: dark;
+    --green: #bbe1a3; --mint: #273b31; --red: #ffa399; --blush: #4c2a2a;
+}
+:is([data-workspace=desktop], [data-workspace=terminal]) .brand img { background: #ffe0b9; border-radius: 50%; padding: 3px }
+:is([data-workspace=desktop], [data-workspace=terminal]) :is(#paper, .lua-editor) .lua-helper { color: #87ceff }
+:is([data-workspace=desktop], [data-workspace=terminal]) :is(#paper, .lua-editor) .lua-number { color: #ffb47a }
+:is([data-workspace=desktop], [data-workspace=terminal]) :is(button, .button, input, textarea, select, dialog, .badge, .notice, #account, .empty, .settings section, .settings nav a, .snapshot, .type-menu, [data-fields]) { border-radius: 0 }
+
+/* Pocket: a warm monochrome display in a moulded charcoal shell. */
+:root[data-workspace=pocket] {
+    color-scheme: light;
+    --paper: #c3be9f; --panel: #d9d3ae; --ink: #343326; --muted: #52513d;
+    --line: #999575; --soft: #c3bf9b; --accent: #3d4126; --wash: #bab991;
+    --action: #3b3c2c; --green: #344322; --mint: #bdc59c; --red: #762f21; --blush: #e0bda0;
+    --writing-font: Departure, monospace; --serif: var(--writing-font); --writing-size: 20px;
+    --shell: linear-gradient(135deg,#393a38 0%,#232422 55%,#2d2e2c);
+    --bevel: inset 0 2px 2px #ffffff38, inset 0 -4px 4px #121312, 0 1px 2px #0008, 0 1.25rem 2rem #1116;
+    --lcd: repeating-linear-gradient(0deg, #58522607 0 1px, transparent 1px 3px), radial-gradient(ellipse at 50% 33%, #e0dab7, #c7bf9a);
+}
+[data-workspace=pocket] body { background: var(--lcd) fixed; font-family: 'Ubuntu Sans', sans-serif }
+[data-workspace=pocket] .brand img { background: transparent; padding: 0; filter: grayscale(1) }
+[data-workspace=pocket] :is(h1, h2, h3, .entry-title) { letter-spacing: -.055em }
+[data-workspace=pocket] h1 { font-size: clamp(2rem, 4vw, 2.75rem) }
+[data-workspace=pocket] .tools { background: #cfc9a7; border-radius: .5rem; padding: .65rem 1rem; margin-block: 1rem }
+[data-workspace=pocket] .manuscript {
+    background: var(--lcd); border: 1rem solid #2e2f2d; border-radius: 1.65rem;
+    box-shadow: inset 0 2px 7px #1f1b0b99, var(--bevel);
+}
+[data-workspace=pocket] #title { font-size: clamp(1.65rem, 3.4vw, 2.2rem); line-height: 1.35 }
+[data-workspace=pocket] :is(#title, #paper .overtype-preview) { -webkit-text-stroke: .04em }
+:root[data-workspace=pocket] #paper .overtype-wrapper { --instance-line-height: 1.4 !important }
+[data-workspace=pocket] #paper .overtype-wrapper:has(> .lcd-caret:not([hidden])) { --cursor: transparent }
+.lcd-caret, .lcd-trail {
+    position: absolute; z-index: 2; pointer-events: none; transform: translateY(-.17em);
+    width: 1ch; height: .19em; background: var(--ink);
+    font: var(--instance-font-size) Departure, monospace;
+}
+[data-workspace=pocket] #paper .overtype-container {
+    --bg-primary: transparent; --bg-secondary: transparent; --toolbar-bg: transparent;
+}
+[data-workspace=pocket] .focus {
+    background: radial-gradient(ellipse at 38% 5%, #51534e, #232421 80%);
+    --writing-size: clamp(22px, 2.3vw, 28px); justify-content: center;
+}
+[data-workspace=pocket] .focus main {
+    --rim: clamp(1.4rem, 4vw, 3.75rem);
+    position: relative; flex: none; width: 94%; max-width: 1140px; height: min(88dvh, 55rem);
+    padding: var(--rim) var(--rim) 4.5rem;
+    border: 2px solid #171815; border-radius: 2.3rem; background: var(--shell); box-shadow: var(--bevel);
+}
+[data-workspace=pocket] .focus #writer {
+    height: 100%; overflow: auto; scroll-padding-block: 2rem var(--writing-space); scrollbar-color: #807b5b transparent; scrollbar-width: thin;
+    background: var(--lcd); border: 3px solid #171713; border-radius: .95rem;
+    box-shadow: inset 0 3px 9px #36352277, 0 1px 1px #ffffff42;
+}
+[data-workspace=pocket] .focus .manuscript { border: 0; box-shadow: none; padding: clamp(1.35rem, 4vw, 3.75rem); background: transparent }
+:is([data-workspace=pocket], [data-workspace=desktop]) .focus #paper { min-height: 0 }
+:is([data-workspace=pocket], [data-workspace=desktop]) .focus #wikiSuggestions { bottom: 1rem }
+[data-workspace=pocket] #focusBar {
+    position: absolute; inset: auto var(--rim) .8rem; border: none; padding-inline: 0;
+    font: 1rem Departure, monospace; color: #c2c0ab; background: transparent;
+}
+[data-workspace=pocket] #focusBar strong { color: #111210; text-shadow: 0 1px #ffffff32; text-transform: uppercase; letter-spacing: .14em; font-size: 1.4rem }
+[data-workspace=pocket] #focusInfo::before { content: ''; display: inline-block; width: .45rem; height: .45rem; margin-right: .7rem; border-radius: 50%; background: #d5ec8f; box-shadow: 0 0 .55rem #daff68aa }
+[data-workspace=pocket] #focusBar :is(#focusMode, #workspaceTheme) { background: linear-gradient(#363735, #262725); border: 1px solid #141513; border-radius: .6rem; box-shadow: inset 0 1px #ffffff20, 0 2px 2px #1119 }
+
+/* Desktop: bevelled controls, inset documents and a night-sky desktop. */
+:root[data-workspace=desktop] {
+    --paper: #373430; --panel: #211f1f; --ink: #f4eee3; --muted: #c4bdb1;
+    --line: #625c55; --soft: #48443f; --accent: #a6d7eb; --wash: #324b50; --action: #376258;
+    --serif: Tahoma, Verdana, sans-serif; --writing-font: 'Courier New', var(--mono);
+    --raised: inset 1px 1px #a49b8b, inset -1px -1px #111, inset -2px -2px #282523;
+    --inset: inset 1px 1px #171514, 1px 1px #756d63;
+    --title-bar: linear-gradient(90deg, #375c54, #526e65 70%, #40584f);
+}
+[data-workspace=desktop] body { background: #192342 url('/assets/workspace-night.svg') center bottom / cover fixed; font: .94rem/1.55 var(--serif) }
+[data-workspace=desktop] :is(.masthead, footer.wrap) { background: var(--paper); border: 1px solid #151516; box-shadow: var(--raised); width: 100%; padding: .45rem 2vw }
+[data-workspace=desktop] .masthead > .wrap { width: 100%; min-height: 42px; gap: .5rem }
+[data-workspace=desktop] .brand { font: 1.35rem Departure, monospace }
+[data-workspace=desktop] .brand img { width: 30px; height: 30px; border-radius: .2rem }
+[data-workspace=desktop] .primary.bar { gap: .3rem; margin-left: 1rem }
+[data-workspace=desktop] #workspaceTheme,
+[data-workspace=desktop] :is(.primary.bar a, button, .button, .settings nav a, .filters button) {
+    border: 1px solid #191716; box-shadow: var(--raised); background: #433f3a; padding: .4rem .75rem; color: var(--ink); font-weight: 400;
+}
+[data-workspace=desktop] :is(.primary.bar a[aria-current], .filters button[aria-pressed=true], .settings nav a[aria-current], button:active) { background: #252321; box-shadow: var(--inset); color: #f4dfa4 }
+[data-workspace=desktop] :is(button, .button, .primary.bar a, .settings nav a):hover { background: #58524b }
+[data-workspace=desktop] :is(.button, button).primary { background: var(--action); color: white }
+[data-workspace=desktop] :is(input:not([type=checkbox],[type=radio]), select, textarea:not(.overtype-input, #title)) { box-shadow: var(--inset) }
+[data-workspace=desktop] :is(.desk, #writer) {
+    margin: clamp(1rem, 5vh, 3.5rem) auto; padding: .55rem; background: var(--paper);
+    border: 1px solid #121212; box-shadow: var(--raised), 0 1rem 3rem #0d111f99;
+}
+[data-workspace=desktop] .page-head, [data-workspace=desktop] .tools, [data-workspace=desktop] .dialog-head {
+    background: var(--title-bar); padding: .35rem .65rem; margin-bottom: .55rem; color: white; gap: .45rem;
+}
+[data-workspace=desktop] .page-head :is(h1, .site-link, .hint) { display: inline-block; margin: 0 .75rem 0 0; vertical-align: middle }
+[data-workspace=desktop] .page-head h1 { font-size: 1.25rem; font-weight: bold; letter-spacing: -.02em }
+[data-workspace=desktop] :is(.page-head .hint, .site-link, .save-state, .save-state button) { color: #fff8e7 }
+[data-workspace=desktop] .save-state button { text-decoration: none }
+[data-workspace=desktop] :is(.settings section, .snapshot, .empty, .entry, .manuscript) { background: #19191a; box-shadow: var(--inset); border: 1px solid #100f0e; border-radius: 0; margin: 0 }
+[data-workspace=desktop] .entry { padding: .85rem; background: #1f201f; border-bottom-color: #494541; box-shadow: none }
+[data-workspace=desktop] .entry:nth-child(odd) { background: #181a19 }
+[data-workspace=desktop] .entry-title { font: bold 1.05rem/1.4 var(--serif); color: var(--accent); text-decoration: underline }
+[data-workspace=desktop] .filters { padding: .4rem 0 .8rem }
+[data-workspace=desktop] .settings { gap: .65rem }
+[data-workspace=desktop] .settings h2 { font: bold 1.2rem var(--serif) }
+[data-workspace=desktop] .manuscript { padding: clamp(1rem, 3vw, 2.25rem) clamp(1rem, 5vw, 4rem) .55rem }
+[data-workspace=desktop] #title { font: 600 clamp(1.55rem, 3.2vw, 2rem)/1.35 var(--serif) }
+[data-workspace=desktop] #paper .overtype-container { --bg-primary: #19191a; --bg-secondary: #19191a }
+[data-workspace=desktop] #paper .overtype-toolbar { border-block: 1px solid #625c55 !important; background: var(--paper) !important; padding: .3rem !important }
+[data-workspace=desktop] .shortcuts { margin: 1rem 0 .35rem; padding: 0; border: 0 }
+[data-workspace=desktop] .paper-foot { padding-block: .5rem }
+[data-workspace=desktop] .focus main {
+    flex: none; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: clamp(.6rem, 4dvh, 2rem);
+    width: 100%; max-width: none; height: 100dvh; padding-block: clamp(.6rem, 4dvh, 2rem) 0;
+}
+[data-workspace=desktop] .focus #writer {
+    display: flex; flex-direction: column; width: min(94vw, 960px); margin: 0 auto; min-height: 0;
+}
+[data-workspace=desktop] .focus .manuscript {
+    flex: 1; overflow: auto; scroll-padding-block: 1rem var(--writing-space); scrollbar-color: #635e56 #222;
+}
+[data-workspace=desktop] .focus #writer::before {
+    content: 'Kitty Write'; display: block; margin-bottom: .5rem; padding: .36rem .75rem;
+    background: var(--title-bar); color: #fff; font-weight: bold;
+}
+[data-workspace=desktop] #focusBar { position: static; background: var(--paper); box-shadow: var(--raised); color: var(--ink) }
+[data-workspace=desktop] #focusInfo { padding: .35rem .8rem; box-shadow: var(--inset) }
+
+/* Terminal: keep the writing column quiet; put the colour in the status line. */
+:root[data-workspace=terminal] {
+    --paper: #1d2021; --panel: #232627; --ink: #ebdbb2; --muted: #bdae93;
+    --line: #504945; --soft: #373936; --accent: #fabd2f; --wash: #494333; --action: #596627;
+    --mono: 'Ubuntu Mono', 'Cascadia Mono', 'Liberation Mono', monospace;
+    --writing-font: var(--mono); --writing-size: 19px; --serif: var(--mono); --aqua: #8ec8ac;
+}
+[data-workspace=terminal] body { font: 1.1rem/1.45 var(--mono) }
+[data-workspace=terminal] .masthead > .wrap { min-height: 62px }
+[data-workspace=terminal] .brand { font: bold 1.25rem var(--mono); color: #b8bb26 }
+[data-workspace=terminal] :is(.brand img, .primary.bar .icon, .entry > .icon, .tools .icon) { display: none }
+[data-workspace=terminal] .brand::before { content: '>_'; color: var(--accent) }
+[data-workspace=terminal] .masthead a[aria-current] { color: var(--accent); box-shadow: none }
+[data-workspace=terminal] .masthead a[aria-current]::before { content: '[' }
+[data-workspace=terminal] .masthead a[aria-current]::after { content: ']' }
+[data-workspace=terminal] .primary.bar a { gap: 0 }
+[data-workspace=terminal] :is(.button, button).primary { background: #b8bb26; color: #1d2021 }
+[data-workspace=terminal] :is(.button, button).primary:hover { background: #d5d848 }
+[data-workspace=terminal] .page-head h1 { font-size: clamp(1.6rem, 3vw, 2.25rem) }
+[data-workspace=terminal] .page-head h1::before { content: '~/'; color: var(--aqua) }
+[data-workspace=terminal] :is(.entry-title, .site-link, .settings nav a[aria-current]) { color: var(--aqua) }
+[data-workspace=terminal] .entry { padding-block: .85rem; grid-template-columns: minmax(0,1fr) auto 42px }
+[data-workspace=terminal] .entry-title { font: 1.2rem var(--mono) }
+[data-workspace=terminal] .entry-title::after { content: '.md'; color: var(--muted) }
+[data-workspace=terminal] .entry:hover { background: var(--soft) }
+[data-workspace=terminal] .tools { padding-block: .6rem; border-bottom: 1px solid var(--line) }
+[data-workspace=terminal] .manuscript { max-width: 52rem; padding: 2.5rem 1rem 1rem; margin: auto; background: transparent; border: none; box-shadow: none }
+[data-workspace=terminal] #title { font: bold clamp(1.5rem, 3vw, 1.8rem)/1.4 var(--mono); color: var(--accent) }
+[data-workspace=terminal] #paper .overtype-container {
+    --bg-primary: var(--paper); --bg-secondary: var(--paper); --toolbar-bg: var(--paper);
+    --h1: #fb4934; --h2: #b8bb26; --h3: #83a598; --link: var(--aqua); --strong: #fabd2f;
+    --em: #d3869b; --code: #feaa67; --list-marker: #83a598; --syntax-marker: #a89984;
+}
+[data-workspace=terminal] #paper .wiki-link:not(.wiki-missing) { color: var(--aqua) }
+[data-workspace=terminal] .focus .manuscript { padding-top: 10dvh }
+[data-workspace=terminal] .focus .shortcuts { border: none; margin: 0 }
+[data-workspace=terminal] #focusBar { background: #3c3836; color: var(--ink); font-size: 1rem; padding: 0; border: 0 }
+[data-workspace=terminal] #focusBar strong { background: #b8bb26; color: #1d2021; padding: .65rem 1rem; text-transform: uppercase }
+[data-workspace=terminal] #focusBar strong::before { content: '>_ ' }
+[data-workspace=terminal] #focusBar #focusMode { background: #83a598; color: #1d2021; font-weight: bold }
+
+@media (max-width: 840px) {
+    .masthead > .wrap { flex-wrap: wrap; gap: .35rem }
+    .masthead .primary { order: 3; width: 100%; justify-content: space-between }
+    #workspaceTheme { margin-left: auto; font-size: 1rem }
+    [data-workspace=desktop] .primary.bar { margin-left: 0; font-size: .85rem }
+    [data-workspace=desktop] .primary.bar a { flex: 1; justify-content: center; padding-inline: .15rem }
+    [data-workspace=desktop] .primary.bar .icon { display: none }
+}
+@media (max-width: 620px) {
+    .masthead .account span { max-width: 7ch }
+    .masthead .brand { font-size: 1.3rem }
+    .masthead #workspaceTheme { max-width: 7.5rem; padding-inline: .25rem }
+    #focusBar { gap: .25rem; font-size: .8rem }
+    #focusBar strong, #focusBar #focusMode .icon, #focusBar #focusInfo::before { display: none }
+    #focusBar #workspaceTheme, #focusBar #focusMode { flex: none; padding-inline: .35rem; font-size: .85rem }
+    #focusBar #focusInfo { font-size: .8rem; padding: .35rem }
+    [data-workspace=pocket] .manuscript { border-width: .4rem; padding: 1rem; border-radius: .9rem }
+    [data-workspace=pocket] .focus main { --rim: .65rem; width: 100%; height: 100dvh; padding-bottom: calc(4.6rem + env(safe-area-inset-bottom)); border-radius: 1rem }
+    [data-workspace=pocket] .focus .manuscript { padding: 1rem }
+    [data-workspace=pocket] #focusBar { bottom: .35rem }
+    [data-workspace=desktop] .desk, [data-workspace=desktop] #writer { padding: .35rem; margin: 1rem -2.5vw }
+    [data-workspace=desktop] .shortcuts { gap: .3rem }
+    [data-workspace=desktop] .shortcuts button { font-size: .8rem; padding-inline: .35rem }
+    [data-workspace=desktop] .shortcuts .icon { display: none }
+    [data-workspace=desktop] .filters [role=group] { gap: .15rem; justify-content: start }
+    [data-workspace=desktop] .filters [role=group] button { padding-inline: .25rem; font-size: .81rem; flex: 1 0 auto; white-space: nowrap }
+    [data-workspace=desktop] .page-head > div:first-child { flex-basis: 100% }
+    [data-workspace=terminal] .entry { grid-template-columns: minmax(0,1fr) auto }
+    [data-workspace=terminal] .manuscript { padding: 1.5rem 0 }
+    [data-workspace=terminal] .shortcuts button { font-size: .9rem }
+    :root[data-workspace]:not([data-workspace=kitty]) #paper .overtype-wrapper { --instance-font-size: 17px !important }
+}
+@media (max-width: 370px) {
+    .masthead .account span, .masthead .primary .icon { display: none }
+    #focusBar #focusInfo { max-width: 8rem }
+}

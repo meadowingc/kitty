@@ -11,6 +11,11 @@ caret outside the bold text. Selections still toggle formatting. Entry
 history is available from the editor. See [wiki links](content.md) and
 [themes and snippets](customization.md) for optional advanced tools.
 
+Use the [workspace theme](customization.md#workspace-themes) menu in the
+dashboard header to switch looks without leaving your draft. In **Focus**
+mode the menu moves to the bottom bar alongside the word count, save status
+and **Exit focus** button.
+
 Save from content changes, including paste, toolbar edits and mobile input.
 At most one save is in flight per editor. Keep newer input pending; acknowledge
 only the submitted version. An obsolete revision must not overwrite newer

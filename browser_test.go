@@ -88,6 +88,75 @@ func TestEntryTypesInBrowser(t *testing.T) {
 	}
 }
 
+func TestWorkspaceInBrowser(t *testing.T) {
+	p, app, _ := writingBrowser(t)
+	p.MustSetViewport(1200, 800, 1, false)
+	if got := p.MustElement("#workspaceTheme").MustProperty("value").Str(); got != "kitty" {
+		t.Fatalf("unexpected default workspace %q", got)
+	}
+	p.MustNavigate(app + "/dashboard/entry/new")
+	lines := strings.Repeat("Another line of the draft.\n", 60)
+	source := lines + "[[Missing]]\n" + lines
+	p.MustElement("#paper textarea").MustInput(source)
+	p.MustElement("#focusMode").MustClick()
+	for _, tc := range []struct{ theme, panel string }{
+		{"Pocket", "#writer"}, {"Desktop", ".manuscript"}, {"Terminal", ""},
+	} {
+		y := p.MustEval(`async () => {
+			await document.fonts.ready;
+			await new Promise(requestAnimationFrame);
+			const input = document.querySelector('#paper textarea');
+			const pos = input.value.indexOf('Missing');
+			input.setSelectionRange(pos, pos + 'Missing'.length);
+			const link = document.querySelector('#paper .wiki-missing');
+			link.scrollIntoView({block: 'center'});
+			return link.getBoundingClientRect().top;
+		}`).Num()
+		p.MustElement("#focusBar #workspaceTheme").MustSelect(tc.theme)
+		if !p.MustEval(`async source => {
+			await document.fonts.ready;
+			await new Promise(requestAnimationFrame);
+			const input = document.querySelector('#paper textarea');
+			return input.value === source && input.value.slice(input.selectionStart, input.selectionEnd) === 'Missing';
+		}`, source).Bool() {
+			t.Fatalf("%s changed the draft or selection", tc.theme)
+		}
+		if !p.MustEval(`y => {
+			const rect = document.querySelector('#paper .wiki-missing').getBoundingClientRect();
+			return Math.abs(rect.top - y) < rect.height;
+		}`, y).Bool() {
+			t.Fatalf("%s moved the passage by more than a line", tc.theme)
+		}
+		if tc.panel == "" {
+			continue
+		}
+		p.MustEval(`() => {
+			const input = document.querySelector('#paper textarea');
+			input.focus({preventScroll: true});
+			input.setSelectionRange(input.selectionStart, input.selectionStart);
+		}`)
+		hint := p.MustElement("#wikiHint").MustWaitVisible()
+		panel := p.MustElement(tc.panel)
+		panel.MustEval(`function() { this.scrollBy(0, 80); }`)
+		p.MustWait(`() => {
+			const hint = document.querySelector('#wikiHint').getBoundingClientRect();
+			const link = document.querySelector('.wiki-missing').getBoundingClientRect();
+			return hint.bottom < link.top && link.top - hint.bottom < 12;
+		}`)
+		panel.MustEval(`function() {
+			const link = document.querySelector('.wiki-missing').getBoundingClientRect();
+			this.scrollBy(0, link.bottom - this.getBoundingClientRect().top + 2);
+		}`)
+		hint.MustWaitInvisible()
+	}
+	p.MustElement("#focusMode").MustClick()
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+	p.MustNavigate(app + "/dashboard/settings#workspace")
+	p.MustElement(`#workspace input[value=terminal]:checked`).MustWaitVisible()
+	p.MustElement(`#workspace input[value=kitty]`).MustClick()
+	p.MustElement("#mode").MustWaitVisible()
+}
+
 func TestWritingInBrowser(t *testing.T) {
 	p, app, origin := writingBrowser(t)
 	p.MustElement(`a[href="/dashboard/entry/new"]`).MustClick()

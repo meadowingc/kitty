@@ -22,6 +22,10 @@
     <link rel="icon" href="/assets/kitty.svg">
     <link rel="stylesheet" href="/assets/css/main.css">
     <link rel="stylesheet" href="/assets/css/studio.css">
+    {{if .Global.Dashboard}}
+    <link rel="stylesheet" href="/assets/css/workspace.css">
+    <script src="/assets/js/workspace.js"></script>
+    {{end}}
 </head>
 <body class="{{block "page" .}}{{end}}">
 <a class="skip" href="#main">Skip to content</a>
@@ -38,6 +42,14 @@
         {{end}}
         <a href="/dashboard/settings" {{if eq .Global.Page "dashboard/settings"}}aria-current="page"{{end}}>{{template "icon" "settings"}}Settings</a>
     </nav>
+    {{if .Global.Dashboard}}
+    <select id="workspaceTheme" aria-label="Workspace theme" title="Workspace theme">
+        <option value="kitty">Kitty</option>
+        <option value="pocket">Pocket</option>
+        <option value="desktop">Desktop</option>
+        <option value="terminal">Terminal</option>
+    </select>
+    {{end}}
     <button class="account quiet" popovertarget="account" aria-label="Account: {{.Global.CurrentUser.Username}}"><span>@{{.Global.CurrentUser.Username}}</span>{{template "icon" "down"}}</button>
     <div id="account" popover>
         <strong>@{{.Global.CurrentUser.Username}}</strong>
