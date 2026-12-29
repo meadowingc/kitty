@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -172,6 +173,92 @@ func TestPublicationBoundaries(t *testing.T) {
 	}
 	other.request(other.host, path, url.Values{"version": {"3"}, "action": {"trash"}}, 200)
 	f.request(host, "/first/", nil, 404)
+}
+
+func TestBacklinksFollowEntry(t *testing.T) {
+	alice := newFixture(t)
+	alice.signup("alice")
+	bob := &fixture{t: t, router: alice.router, host: alice.host}
+	bob.signup("bob")
+	// A restored copy can have the same entry ID on a different site.
+	id := uuid.NewString()
+	entry := "/dashboard/entry/" + id
+	permalink := "/_/" + id + "/"
+	publish := func(f *fixture, version int, path, body string) {
+		t.Helper()
+		f.request(f.host, entry, url.Values{
+			"action": {"save"}, "version": {strconv.Itoa(version)}, "type": {"post"},
+			"title": {path}, "path": {path}, "body": {body},
+		}, 200)
+		f.request(f.host, entry, url.Values{"action": {"publish"}, "version": {strconv.Itoa(version + 1)}}, 200)
+	}
+	const short = "alice.k.example.org"
+	const custom = "alice.example.net"
+	const original = "[old](https://alice.k.example.org/first/#intro)"
+	const backlink = `href="https://bob.k.example.org/reading/"`
+	publish(alice, 0, "first", "Hello")
+	publish(bob, 0, "reading", original)
+	publish(alice, 2, "second", "Hello")
+	if !strings.Contains(alice.request(short, "/second/", nil, 200).Body.String(), backlink) {
+		t.Fatal("backlink lost after rename")
+	}
+	if err := database.GetDB().Model(&database.Site{}).Where("handle=?", "alice").Updates(map[string]any{
+		"domain": custom, "verified": true, "approved": true, "domain_checked": time.Now().UTC(),
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	publish(alice, 4, "third", "[my old address](/first/)")
+	if got := alice.request(short, permalink+"?via=notes", nil, 307).Header().Get("Location"); got != "https://"+custom+"/third/?via=notes" {
+		t.Fatalf("permalink after rename and domain change: %q", got)
+	}
+	if !strings.Contains(alice.request(alice.host, entry, nil, 200).Body.String(), `value="https://`+short+permalink+`"`) {
+		t.Fatal("writer permalink should use the stable short address")
+	}
+	check := func(want int) {
+		t.Helper()
+		page := alice.request(custom, "/third/", nil, 200).Body.String()
+		if strings.Count(page, backlink) != want || strings.Contains(page, `href="https://alice.example.net/third/">third</a>`) {
+			t.Fatalf("expected %d backlink(s) from Bob and no self-reference: %s", want, page)
+		}
+	}
+	check(1)
+	publish(bob, 2, "reading", original+" [new](https://alice.example.net/third/) [middle](https://alice.example.net/second)")
+	check(1)
+	publish(bob, 4, "reading", "[permanent](https://"+short+permalink+")")
+	check(1)
+	bob.request(bob.host, entry, url.Values{"action": {"unpublish"}, "version": {"6"}}, 200)
+	check(0)
+}
+
+func TestPermalinkVisibility(t *testing.T) {
+	f := newFixture(t)
+	f.signup("alice")
+	const host = "alice.k.example.org"
+	id := uuid.NewString()
+	entry, permalink := "/dashboard/entry/"+id, "/_/"+id+"/"
+	f.request(f.host, entry, url.Values{"action": {"save"}, "version": {"0"}, "type": {"page"}, "title": {"Notes"}}, 200)
+	f.request(host, permalink, nil, 404)
+	if strings.Contains(f.request(f.host, entry, nil, 200).Body.String(), `id="copyPermalink"`) {
+		t.Fatal("draft offered a permalink")
+	}
+	action := func(name, version string) {
+		t.Helper()
+		f.request(f.host, entry, url.Values{"action": {name}, "version": {version}}, 200)
+	}
+	action("publish", "1")
+	f.request(host, permalink, nil, 307)
+	f.request(f.host, entry, url.Values{"action": {"save"}, "version": {"2"}, "type": {"page"}, "title": {"Notes"}, "path": {"new/notes"}}, 200)
+	if got := f.request(host, permalink, nil, 307).Header().Get("Location"); got != "/notes/" {
+		t.Fatalf("draft path affected live permalink: %q", got)
+	}
+	action("unpublish", "3")
+	f.request(host, permalink, nil, 404)
+	action("publish", "4")
+	if got := f.request(host, permalink, nil, 307).Header().Get("Location"); got != "/new/notes/" {
+		t.Fatalf("republished permalink: %q", got)
+	}
+	action("trash", "5")
+	f.request(host, permalink, nil, 404)
 }
 
 func (f *fixture) request(host, path string, form url.Values, status int) *httptest.ResponseRecorder {

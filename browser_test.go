@@ -66,6 +66,25 @@ func TestWritingInBrowser(t *testing.T) {
 	if href := p.MustElement(".notice a").MustProperty("href").Str(); href != live {
 		t.Fatalf("published entry points to %q, want %q", href, live)
 	}
+	permalink := "http://alice.localhost:" + port + "/_/" + p.MustEval(`() => document.querySelector('#writer').dataset.id`).Str() + "/"
+	p.MustEval(`() => {
+		Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{
+			writeText: async text => { window.copied = text; }
+		}});
+	}`)
+	p.MustElement("#copyPermalink").MustClick()
+	if got := p.MustEval(`() => window.copied`).Str(); got != permalink {
+		t.Fatalf("copied %q, want %q", got, permalink)
+	}
+	p.MustEval(`() => { Object.defineProperty(navigator, 'clipboard', {value:undefined}); }`)
+	p.MustElement("#copyPermalink").MustClick()
+	p.MustElement("#permalink").MustWaitVisible()
+	if !p.MustEval(`() => {
+		const link = document.querySelector('#permalink');
+		return link.selectionStart === 0 && link.selectionEnd === link.value.length;
+	}`).Bool() {
+		t.Fatal("permalink not selected for manual copying")
+	}
 	p.MustElement("#paper textarea").MustInput("Unpublished change")
 	if _, err := exec.LookPath("magick"); err == nil {
 		p.MustEval(`async () => {
@@ -91,6 +110,9 @@ func TestWritingInBrowser(t *testing.T) {
 	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
 	public := browser.MustPage().Timeout(10 * time.Second)
 	public.MustNavigate(live)
+	if got := public.MustElement("small a[rel=bookmark]").MustProperty("href").Str(); got != permalink {
+		t.Fatalf("date points to %q, want %q", got, permalink)
+	}
 	if got := public.MustElement("article").MustText(); got != "Body before title" {
 		t.Fatal(got)
 	}

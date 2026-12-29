@@ -81,8 +81,22 @@ func HostRouter(app http.Handler) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		var s database.Site
-		q := database.ActiveSites(database.GetDB()).Select("id", "handle", "domain", "approved", "verified", "challenge", "domain_checked")
+		var result struct {
+			database.Site
+			PermalinkPath string
+		}
+		const fields = "id, handle, domain, approved, verified, challenge, domain_checked"
+		q := database.ActiveSites(database.GetDB()).Model(&database.Site{}).Select(fields)
+		id, isPermalink := strings.CutPrefix(r.URL.Path, "/_/")
+		if isPermalink {
+			id = strings.TrimSuffix(id, "/")
+			if parsed, err := uuid.Parse(id); err != nil || parsed.String() != id {
+				http.NotFound(w, r)
+				return
+			}
+			// Read just the live path, including for sites built before permalinks.
+			q = q.Select(fields+", json_extract(source, ?) AS permalink_path", `$.Entries."`+id+`".Live.Path`)
+		}
 		label, underSuffix := strings.CutSuffix(host, "."+suffix())
 		handle, prefixed := strings.CutPrefix(label, sitePrefix())
 		if underSuffix && prefixed && len(label) <= 63 && database.ValidHandle(handle) {
@@ -90,10 +104,11 @@ func HostRouter(app http.Handler) http.Handler {
 		} else {
 			q = approvedDomains(q).Where("domain=?", host)
 		}
-		if q.First(&s).Error != nil {
+		if q.First(&result).Error != nil {
 			http.NotFound(w, r)
 			return
 		}
+		s := result.Site
 		if s.Domain != nil && host == *s.Domain {
 			if r.URL.Path == "/.well-known/kitty" {
 				w.Header().Set("Cache-Control", "no-store")
@@ -106,7 +121,22 @@ func HostRouter(app http.Handler) http.Handler {
 				return
 			}
 		}
-		if s.Verified && s.Domain != nil && host != *s.Domain && s.DomainChecked.After(time.Now().Add(-48*time.Hour)) {
+		redirectDomain := s.Verified && s.Domain != nil && host != *s.Domain && s.DomainChecked.After(time.Now().Add(-48*time.Hour))
+		if isPermalink {
+			w.Header().Set("Cache-Control", "no-store")
+			if result.PermalinkPath == "" {
+				http.NotFound(w, r)
+				return
+			}
+			to := &url.URL{Path: "/" + result.PermalinkPath + "/", RawQuery: r.URL.RawQuery}
+			destination := to.String()
+			if redirectDomain {
+				destination = Origin(&s) + destination
+			}
+			http.Redirect(w, r, destination, http.StatusTemporaryRedirect)
+			return
+		}
+		if redirectDomain {
 			http.Redirect(w, r, Origin(&s)+r.URL.RequestURI(), http.StatusTemporaryRedirect)
 			return
 		}

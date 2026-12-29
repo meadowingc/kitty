@@ -135,3 +135,27 @@ func TestMissingWikiPreview(t *testing.T) {
 		t.Fatal("private wiki diagnostics changed public HTML or Gemini")
 	}
 }
+
+func TestPortablePermalink(t *testing.T) {
+	src := database.NewSource("Journal")
+	src.Lua = true
+	id := uuid.NewString()
+	src.Entries[id] = &database.Entry{Live: &database.Revision{
+		ID: id, Type: "post", Path: "travel/notes", Title: "Notes", Published: time.Now().UTC(),
+		Body: "[Share](<%= entry.permalink %>)",
+	}}
+	out, err := build(src, nil, "https://example.org", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/_/" + id + "/"
+	post := string(out["html/travel/notes/index.html"])
+	if strings.Count(post, `href="`+path+`"`) != 2 || !strings.Contains(post, `rel="bookmark"`) {
+		t.Fatal("expected date and Lua links to the portable address", post)
+	}
+	redirect := string(out["html"+path+"index.html"])
+	if !strings.Contains(redirect, `content="0;url=/travel/notes/"`) || !strings.Contains(redirect, `rel="canonical" href="https://example.org/travel/notes/"`) ||
+		strings.Contains(string(out["html/sitemap.xml"]), path) {
+		t.Fatal("expected a portable redirect, not an indexed duplicate", redirect)
+	}
+}

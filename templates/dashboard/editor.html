@@ -18,6 +18,8 @@
     <div class="notice bar"><strong>{{if $e.Live.Unlisted}}Unlisted · Live{{else}}Published{{end}}</strong>
         <span>Edits stay private until you publish again.</span>
         <a href="{{origin .Data.Site}}/{{$e.Live.Path}}/" target="_blank" rel="noopener">View live entry {{template "icon" "out"}}</a>
+        <button type="button" class="quiet" id="copyPermalink" aria-live="polite">Copy permalink</button>
+        <input id="permalink" aria-label="Permalink" value="{{.Data.Permalink}}" readonly hidden>
     </div>
     {{end}}
     {{if $e.Scheduled}}<p class="notice">Scheduled for {{$e.Scheduled.Published.Format "2 Jan 2006, 15:04 MST"}}. Later edits are not included.</p>{{end}}

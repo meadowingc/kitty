@@ -26,11 +26,16 @@ This page has <%= entry.word_count %> words.
 `posts` lists the five most recent archive entries by default. `archive()`
 lists all of them. `site.entries` is newest first, excluding unlisted
 entries, drafts, trash and future publications. Each item exposes `title`,
-`path`, `link`, `type`, `tags`, `fields`, `archived`, `word_count` and
+`path`, `permalink`, `link`, `type`, `tags`, `fields`, `archived`, `word_count` and
 `reading_time` (minutes). `site.entry_count` includes listed standalone
 pages; `site.post_count` counts archive entries. `site.word_count` and
 `entry.word_count` count whitespace-separated source words before expansion,
 excluding active Lua tags. `entry` describes the current entry.
+
+The shared HTML template links the publication date to the entry's
+permalink. Style it with `.permalink` in custom CSS. For a page without
+a date, add `[Permanent link](<%= entry.permalink %>)` to its Markdown
+or entry type layout. The path is relative to the site root.
 
 Create a snippet named `greeting` with this function body:
 

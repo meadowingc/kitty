@@ -43,3 +43,18 @@ Kitty updates matched references across live, scheduled and working copies
 without publishing other drafts. Code spans, fences, aliases, fragments and
 labels are preserved. To retain old wording, check **Keep original wiki
 link text** under Site. Ordinary Markdown URLs aren't rewritten.
+
+## Permalinks and backlinks
+
+**Copy permalink** next to **View live entry** copies the entry's stable
+address on your short site domain, even if you use a custom domain. It
+always opens the published revision, not pending edits. Unpublishing or
+trashing an entry takes the link offline until you publish it again.
+Readers can copy a post's date link on the domain they're visiting. These
+site-relative links also work in the published download.
+
+When you change a published entry's path, links to its old paths still
+count toward **Links here**. Kitty recognizes both the short site address
+and the currently verified custom domain. Several links from the same
+entry count once, even if they use different addresses. Kitty never edits
+another author's Markdown to update a backlink.

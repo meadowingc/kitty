@@ -169,6 +169,9 @@ func dashboard(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		data["Entry"], data["Current"] = e, e.Current()
+		if e.Live != nil {
+			data["Permalink"] = shortOrigin(s) + permalink(e.Live.ID)
+		}
 		idx := indexWiki(s.Source)
 		var targets []string
 		for _, post := range listed(s.Source) {
@@ -356,8 +359,7 @@ func preview(w http.ResponseWriter, r *http.Request) {
 		copy.Title = "Untitled"
 	}
 	e.Live = &copy
-	refs := references{}
-	collectReferences(refs, s.Source, Origin(s))
+	refs := localReferences(s.Source, Origin(s), shortOrigin(s))
 	files, err := renderSite(s.Source, nil, Origin(s), refs, id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

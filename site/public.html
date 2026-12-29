@@ -26,6 +26,7 @@ pre,table{display:block;overflow:auto}pre,code{background:#8882;font-size:.88em;
 blockquote{border-left:.15rem solid var(--accent);padding-left:1em;margin-left:0;font-style:italic}footer{margin-top:3rem}
 main>ul{list-style:none;padding:0;margin-block:2rem}main>ul li{border-bottom:1px solid var(--rule);padding:.65rem 0}main>ul a{text-decoration:none}
 .tag{color:var(--accent);margin-right:.75em}
+.permalink{color:inherit;text-decoration:underline dotted;text-underline-offset:.18em}
 {{.CSS}}
 {{if .Preview}}
 article a[href^="/dashboard/entry/new?title="] {
@@ -40,7 +41,7 @@ article a[href^="/dashboard/entry/new?title="] {
 <header>{{.Header}}</header>
 <main>
 <h1>{{.Title}}</h1>
-{{if .Date}}<small>{{.Date}} · {{.Words}} words</small>{{end}}
+{{if .Date}}<small>{{if .Permalink}}<a class="permalink" href="{{.Permalink}}" rel="bookmark" title="Permalink">{{.Date}}</a>{{else}}{{.Date}}{{end}} · {{.Words}} words</small>{{end}}
 <article>{{.Body}}</article>
 {{if .Search}}<input type="search" aria-label="Search writing" placeholder="Search writing" style="font:inherit;max-width:100%"><p role="status" hidden>No results</p>{{end}}
 {{range .Tags}}{{if $.Preview}}<span class="tag">#{{.}}</span>{{else}}<a class="tag" href="/tags/{{slug .}}/">#{{.}}</a> {{end}}{{end}}

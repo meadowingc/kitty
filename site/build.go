@@ -30,10 +30,13 @@ var publicLayout string
 var publicTemplate = template.Must(template.New("public").Funcs(template.FuncMap{"slug": slug.Make}).Parse(publicLayout))
 
 type link struct{ URL, Title string }
-type references map[string][]link
+type entryRef struct{ origin, id string }
+type references map[entryRef][]link
+type referenceTargets map[string]entryRef
 
 type page struct {
 	Site, URL, Title, Language, Date, Image, Description string
+	Permalink                                            string
 	CSS                                                  template.CSS
 	Header, Body                                         template.HTML
 	Words                                                int
@@ -48,6 +51,8 @@ type page struct {
 	Data                                                 template.JS
 	Related                                              []link
 }
+
+func permalink(id string) string { return "/_/" + id + "/" }
 
 func listed(src database.Source) []*database.Revision {
 	var rows []*database.Revision
@@ -65,19 +70,52 @@ func listed(src database.Source) []*database.Revision {
 	return rows
 }
 
-func collectReferences(index references, src database.Source, origin string) {
+// Register all addresses before scanning links so publication order doesn't matter.
+func (targets referenceTargets) add(src database.Source, origin, short string) {
+	canonical := strings.ToLower(origin)
+	short = strings.ToLower(short)
+	register := func(path, id string) {
+		e := src.Entries[id]
+		if e == nil || e.Live == nil || e.Live.Unlisted {
+			return
+		}
+		target := entryRef{origin, id}
+		targets[canonical+"/"+path] = target
+		if short != canonical {
+			targets[short+"/"+path] = target
+		}
+	}
+	for id, e := range src.Entries {
+		if e.Live != nil {
+			register(e.Live.Path, id)
+			register(strings.Trim(permalink(id), "/"), id)
+		}
+	}
+	for path, id := range src.Redirects {
+		register(path, id)
+	}
+}
+
+func localReferences(src database.Source, origin, short string) references {
+	targets := referenceTargets{}
+	targets.add(src, origin, short)
+	return targets.collect(src, origin)
+}
+
+func (targets referenceTargets) collect(src database.Source, origin string) references {
+	index := references{}
 	wiki := indexWiki(src)
 	for _, r := range listed(src) {
 		from := origin + "/" + r.Path + "/"
 		base, _ := url.Parse(from)
 		doc := goldmark.DefaultParser().Parse(text.NewReader([]byte(wiki.render(src, r, false))))
-		seen := map[string]bool{}
+		seen := map[entryRef]bool{{origin, r.ID}: true}
 		_ = ast.Walk(doc, func(n ast.Node, enter bool) (ast.WalkStatus, error) {
 			if l, ok := n.(*ast.Link); ok && enter {
 				to, err := base.Parse(string(l.Destination))
 				if err == nil {
-					target := to.Scheme + "://" + to.Host + strings.TrimSuffix(to.Path, "/") + "/"
-					if target != from && !seen[target] {
+					address := to.Scheme + "://" + strings.ToLower(to.Host) + strings.TrimSuffix(to.Path, "/")
+					if target, ok := targets[address]; ok && !seen[target] {
 						index[target] = append(index[target], link{from, r.Title})
 						seen[target] = true
 					}
@@ -86,6 +124,7 @@ func collectReferences(index references, src database.Source, origin string) {
 			return ast.WalkContinue, nil
 		})
 	}
+	return index
 }
 
 type feedItem struct {
@@ -220,6 +259,9 @@ func renderSite(src database.Source, media Tree, origin string, refs references,
 			p.Language = "en"
 		}
 		p.URL = origin + "/" + path
+		if p.Redirect != "" {
+			p.URL = origin + p.Redirect
+		}
 		var html, gemtext bytes.Buffer
 		if err := publicTemplate.Execute(&html, p); err != nil {
 			return err
@@ -363,8 +405,15 @@ func renderSite(src database.Source, media Tree, origin string, refs references,
 		if src.Types[r.Type].Archive {
 			p.Date = r.Published.Format("02 Jan 2006")
 		}
+		if !preview {
+			p.Permalink = permalink(id)
+			to := "/" + r.Path + "/"
+			if err := write(p.Permalink[1:], page{Title: "Moved", Redirect: to, Links: []link{{to, r.Title}}}, "", false); err != nil {
+				return nil, err
+			}
+		}
 		if src.Backlinks && !r.Unlisted {
-			p.Backlinks = refs[origin+"/"+r.Path+"/"]
+			p.Backlinks = refs[entryRef{origin, r.ID}]
 		}
 		if err := write(r.Path+"/", p, bodies[id], !r.Unlisted); err != nil {
 			return nil, err
@@ -412,40 +461,36 @@ func activate(tx *gorm.DB, s *database.Site) error {
 	if err := database.ActiveSites(tx).Order("id").Find(&sites).Error; err != nil {
 		return err
 	}
-	refs, previous := references{}, references{}
+	targets := referenceTargets{}
+	var previous database.Site
 	for i := range sites {
 		other := &sites[i]
 		if other.ID == s.ID {
-			collectReferences(previous, other.Source, Origin(other))
+			previous = *other
 			*other = *s
 		}
-		collectReferences(refs, other.Source, Origin(other))
+		targets.add(other.Source, Origin(other), shortOrigin(other))
+	}
+	// Rebuild destinations of removed links as well as newly added ones.
+	affected := map[string]bool{Origin(s): true}
+	for target := range targets.collect(previous.Source, Origin(&previous)) {
+		affected[target.origin] = true
+	}
+	refs := references{}
+	for i := range sites {
+		other := &sites[i]
+		for target, links := range targets.collect(other.Source, Origin(other)) {
+			refs[target] = append(refs[target], links...)
+			if other.ID == s.ID {
+				affected[target.origin] = true
+			}
+		}
 	}
 	for i := range sites {
 		other := &sites[i]
 		origin := Origin(other)
-		if other.ID != s.ID {
-			affected := false
-			for key := range previous {
-				if strings.HasPrefix(key, origin+"/") {
-					affected = true
-					break
-				}
-			}
-			for key, links := range refs {
-				if !strings.HasPrefix(key, origin+"/") {
-					continue
-				}
-				for _, l := range links {
-					if strings.HasPrefix(l.URL, Origin(s)+"/") {
-						affected = true
-						break
-					}
-				}
-			}
-			if !affected {
-				continue
-			}
+		if !affected[origin] {
+			continue
 		}
 		media, err := loadMedia(tx, other.ID)
 		if err != nil {

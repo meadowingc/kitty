@@ -193,6 +193,7 @@ func luaEntry(vm *rt.Runtime, src database.Source, r *database.Revision) rt.Valu
 	vm.SetEnv(t, "reading_time", rt.IntValue(int64((words+199)/200)))
 	vm.SetEnv(t, "title", rt.StringValue(r.Title))
 	vm.SetEnv(t, "path", rt.StringValue(r.Path))
+	vm.SetEnv(t, "permalink", rt.StringValue(permalink(r.ID)))
 	vm.SetEnv(t, "type", rt.StringValue(r.Type))
 	vm.SetEnv(t, "tags", luaStrings(vm, r.Tags))
 	vm.SetEnv(t, "archived", rt.BoolValue(src.Types[r.Type].Archive))

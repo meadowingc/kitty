@@ -57,8 +57,7 @@ func Command(args []string) error {
 		if err != nil || u.Host == "" || u.Path != "" || u.Scheme != "https" && u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 			return errors.New("expected an HTTP(S) origin")
 		}
-		refs := references{}
-		collectReferences(refs, src, origin)
+		refs := localReferences(src, origin, origin)
 		out, err := build(src, media, origin, refs)
 		if err != nil {
 			return err

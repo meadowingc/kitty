@@ -201,6 +201,25 @@
   body.hidden = true;
   updateFields();
   wiki.attach(editor.textarea);
+  const copyPermalink = $('#copyPermalink');
+  if (copyPermalink) {
+    const link = $('#permalink');
+    let reset;
+    copyPermalink.onclick = async () => {
+      clearTimeout(reset);
+      try {
+        await navigator.clipboard.writeText(link.value);
+        link.hidden = true;
+        copyPermalink.textContent = 'Copied!';
+        reset = setTimeout(() => { copyPermalink.textContent = 'Copy permalink'; }, 2000);
+      } catch {
+        copyPermalink.textContent = 'Copy manually';
+        link.hidden = false;
+        link.focus();
+        link.select();
+      }
+    };
+  }
   if ($('#entryHistory')) $('#entryHistory').onclick = e => {
     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
