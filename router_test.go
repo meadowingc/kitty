@@ -32,8 +32,30 @@ func newFixture(t *testing.T) *fixture {
 	t.Setenv("CSRF_AUTH_KEY", "disposable-application-test-key-32")
 	t.Setenv("KITTY_APP_URL", "https://app.example.org")
 	t.Setenv("KITTY_SITE_SUFFIX", "k.example.org")
+	t.Setenv("KITTY_SITE_PREFIX", "")
 	t.Setenv("KITTY_INVITE", "")
 	return &fixture{t: t, router: initRouter(), host: "app.example.org", cookies: map[string]*http.Cookie{}}
+}
+
+func TestPrefixedSiteAddresses(t *testing.T) {
+	f := newFixture(t)
+	t.Setenv("KITTY_SITE_SUFFIX", "example.org")
+	t.Setenv("KITTY_SITE_PREFIX", "kty-")
+	form := f.request(f.host, "/signup", nil, 200).Body.String()
+	if !strings.Contains(form, ">kty-</span>") || !strings.Contains(form, `maxlength="59"`) {
+		t.Fatal("signup doesn't show the configured site address and handle limit")
+	}
+	f.request(f.host, "/signup", url.Values{"username": {strings.Repeat("a", 60)}, "password": {"test"}}, 400)
+	f.signup("alice")
+	path := "/dashboard/entry/" + uuid.NewString()
+	f.request(f.host, path, url.Values{"action": {"save"}, "version": {"0"}, "type": {"post"}, "title": {"First"}, "body": {"Hello"}}, 200)
+	f.request(f.host, path, url.Values{"action": {"publish"}, "version": {"1"}}, 200)
+	page := f.request("kty-alice.example.org", "/first/", nil, 200).Body.String()
+	if !strings.Contains(page, `rel="canonical" href="https://kty-alice.example.org/first/"`) {
+		t.Fatal("missing prefixed canonical URL")
+	}
+	f.request("alice.example.org", "/first/", nil, 404)
+	f.request("kty-alice.example.org", "/dashboard", nil, 404)
 }
 
 func TestPublicationBoundaries(t *testing.T) {

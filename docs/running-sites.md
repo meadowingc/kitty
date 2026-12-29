@@ -82,6 +82,23 @@ application hostname and wildcard site DNS to your TLS proxy. Preserve
 the request Host. Provision a wildcard certificate via DNS validation
 or equivalent; the application does not need DNS credentials.
 
+On a shared wildcard such as `*.meadow.cafe`, set `KITTY_SITE_SUFFIX=meadow.cafe`
+and `KITTY_SITE_PREFIX=kty-` for `kty-andrea.meadow.cafe`. This leaves 59
+characters for the handle. The prefix defaults to empty. Set both before
+the first signup; existing publications contain absolute URLs. Within the
+existing wildcard Caddy block, before its fallback proxy, add:
+
+```caddyfile
+@kittySites expression `{http.request.host}.matches('(?i)^kty-[a-z0-9-]+[.]meadow[.]cafe$')`
+handle @kittySites {
+	respond /internal/* 404
+	reverse_proxy 127.0.0.1:6835
+}
+```
+
+Wrap the existing fallback in `handle { ... }` and also block `/internal/*`
+in the separate dashboard block. Leave unrelated hosts and TLS policies intact.
+
 For arbitrary domains, set `KITTY_DOMAIN_IPS` to a comma-separated list of
 the proxy's public IP addresses. Every A and AAAA answer must be in this
 list. Leave unset to disable new bindings. Use the

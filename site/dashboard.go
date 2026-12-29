@@ -26,7 +26,12 @@ func RenderTemplate(w http.ResponseWriter, r *http.Request, name string, data an
 }
 
 func renderPage(w http.ResponseWriter, r *http.Request, name string, data any, status int, message string) {
-	global := map[string]any{"Page": name, "Suffix": suffix(), "Error": message, "Username": r.PostForm.Get("username"), "CurrentUser": getSignedInUserOrNil(r), "Invite": os.Getenv("KITTY_INVITE") != "", "CSRFToken": csrf.Token(r), "CSRFField": csrf.TemplateField(r)}
+	global := map[string]any{
+		"Page": name, "Error": message, "Username": r.PostForm.Get("username"),
+		"Prefix": sitePrefix(), "Suffix": suffix(), "MaxHandleLength": maxHandleLength(),
+		"CurrentUser": getSignedInUserOrNil(r), "Invite": os.Getenv("KITTY_INVITE") != "",
+		"CSRFToken": csrf.Token(r), "CSRFField": csrf.TemplateField(r),
+	}
 	t, err := template.New("layout.html").Funcs(template.FuncMap{"join": strings.Join, "origin": Origin, "short": shortOrigin, "contains": slices.Contains[[]string, string]}).ParseFiles("templates/layout.html", "templates/"+name+".html")
 	var b bytes.Buffer
 	if err == nil {

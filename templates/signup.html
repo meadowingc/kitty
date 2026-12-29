@@ -7,7 +7,7 @@
         <p>Your username is also your site’s address.</p>
         {{if .Global.Error}}<p role="alert">{{.Global.Error}}</p>{{end}}
         <label for="username">Username</label>
-        <div class="address"><input id="username" name="username" required autocomplete="username" autocapitalize="none" maxlength="63" value="{{.Global.Username}}" placeholder="yourname" aria-describedby="handle-hint"><span>.{{.Global.Suffix}}</span></div>
+        <div class="address">{{if .Global.Prefix}}<span class="address-prefix">{{.Global.Prefix}}</span>{{end}}<input id="username" name="username" required autocomplete="username" autocapitalize="none" maxlength="{{.Global.MaxHandleLength}}" value="{{.Global.Username}}" placeholder="yourname" aria-describedby="handle-hint"><span>.{{.Global.Suffix}}</span></div>
         <small id="handle-hint">Use letters, numbers and hyphens. You can change the site title later.</small>
         <label>Password<input type="password" id="password" name="password" autocomplete="new-password" required></label>
         {{if .Global.Invite}}<label>Invitation code<input name="invite" required></label>{{end}}

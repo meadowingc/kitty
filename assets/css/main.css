@@ -160,6 +160,8 @@ footer .icon { width: 14px; height: 14px }
 .address { position: relative; margin-top: -.7rem; display: flex; align-items: center }
 .address span { position: absolute; right: .9rem; color: var(--muted); max-width: 55%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; pointer-events: none }
 .address input { padding-right: 58% }
+.address .address-prefix { position: static; flex-shrink: 0; margin-right: .25rem }
+.address-prefix + input { min-width: 0 }
 .address + small { margin-top: -.65rem }
 .prose { max-width: 66ch; margin: 4rem auto; font-size: 1.1rem }
 .prose p { margin-top: 1.5rem }

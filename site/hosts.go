@@ -43,9 +43,13 @@ func suffix() string {
 	return "k.meadow.cafe"
 }
 
+func sitePrefix() string { return os.Getenv("KITTY_SITE_PREFIX") }
+
+func maxHandleLength() int { return 63 - len(sitePrefix()) }
+
 func shortOrigin(s *database.Site) string {
 	base, _ := url.Parse(AppURL())
-	host := s.Handle + "." + suffix()
+	host := sitePrefix() + s.Handle + "." + suffix()
 	if port := base.Port(); port != "" {
 		host = net.JoinHostPort(host, port)
 	}
@@ -60,6 +64,9 @@ func Origin(s *database.Site) string {
 }
 
 func HostRouter(app http.Handler) http.Handler {
+	if !database.ValidHandle(sitePrefix() + "a") {
+		panic("invalid KITTY_SITE_PREFIX")
+	}
 	base, err := url.Parse(AppURL())
 	if err != nil || base.Hostname() == "" || base.Path != "" || base.RawQuery != "" || base.User != nil || base.Fragment != "" || base.Scheme != "https" && !(constants.DEBUG_MODE && base.Scheme == "http") {
 		panic("invalid KITTY_APP_URL")
@@ -76,7 +83,9 @@ func HostRouter(app http.Handler) http.Handler {
 		}
 		var s database.Site
 		q := database.GetDB().Select("id", "handle", "domain", "approved", "verified", "challenge")
-		if handle, ok := strings.CutSuffix(host, "."+suffix()); ok && database.ValidHandle(handle) {
+		label, underSuffix := strings.CutSuffix(host, "."+suffix())
+		handle, prefixed := strings.CutPrefix(label, sitePrefix())
+		if underSuffix && prefixed && len(label) <= 63 && database.ValidHandle(handle) {
 			q = q.Where("handle=?", handle)
 		} else {
 			q = q.Where("domain=? AND approved", host)

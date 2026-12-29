@@ -83,7 +83,7 @@ func UserSignUp(w http.ResponseWriter, r *http.Request) {
 	} else {
 		username := strings.ToLower(strings.TrimSpace(r.FormValue("username")))
 		password := r.FormValue("password")
-		if !database.ValidHandle(username) || shortOrigin(&database.Site{Handle: username}) == AppURL() {
+		if !database.ValidHandle(username) || len(username) > maxHandleLength() || shortOrigin(&database.Site{Handle: username}) == AppURL() {
 			renderPage(w, r, "signup", nil, http.StatusBadRequest, "Choose another username. Use a–z, 0–9 and hyphens only, with no hyphens at either end.")
 			return
 		}

@@ -2,7 +2,7 @@
 
 The dashboard, sign-in and passkeys live on an application origin. Public
 pages have their own layout and no dashboard session or account controls.
-Resolve `andrea.k.meadow.cafe` by handle, and `example.org` only by a
+Resolve `kty-andrea.meadow.cafe` by handle, and `example.org` only by a
 verified domain binding. There is no `/u/` compatibility layer. A custom
 domain needs unique ownership proof and working HTTPS before redirecting
 the short host. Rebuild canonical links and feeds on changes. Gemini can
