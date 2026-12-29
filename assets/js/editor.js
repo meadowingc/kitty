@@ -191,7 +191,10 @@
     fontSize: '17px', lineHeight: 1.75, padding: '24px 0',
     mobile: {fontSize:'16px', lineHeight:1.65, padding:'18px 0'},
     placeholder: 'Start writing in Markdown…', spellcheck: true,
-    textareaProps: {'aria-label':'Markdown'},
+    textareaProps: {
+      'aria-label': 'Markdown',
+      'aria-description': 'Tab indents, Shift+Tab outdents. Press Escape then Tab to leave the editor.'
+    },
     onRender: wiki.render,
     onChange(value) {
       if (body.value === value) return;
@@ -279,9 +282,25 @@
       if (suggestions.childElementCount === 5) break;
     }
   });
+  let tabMovesFocus = false;
+  editor.textarea.addEventListener('blur', () => { tabMovesFocus = false; });
   editor.textarea.addEventListener('keydown', e => {
-    if (e.key === 'Escape') suggestions.hidden = true;
-  });
+    if (e.key === 'Shift') return;
+    const navigate = tabMovesFocus || !suggestions.hidden;
+    tabMovesFocus = e.key === 'Escape' && !e.isComposing;
+    if (tabMovesFocus) suggestions.hidden = true;
+    if (e.key !== 'Tab') return;
+    // OverType captures Tab only for selections. Allow keyboard navigation
+    // even with a selection, and use the same indent commands at a caret.
+    if (navigate || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) {
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (editor.textarea.selectionStart !== editor.textarea.selectionEnd) return;
+    e.preventDefault();
+    if (e.shiftKey) editor.outdentSelection();
+    else editor.indentSelection();
+  }, true);
   if ($('#snippetsButton')) {
     const picker = $('#snippetPicker');
     $('#snippetsButton').onclick = () => picker.showModal();

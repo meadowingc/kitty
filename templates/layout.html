@@ -73,3 +73,29 @@
 </html>
 {{define "icon"}}<svg aria-hidden="true" class="icon" width="18" height="18"><use href="/assets/icons.svg#{{.}}"></use></svg>{{end}}
 {{define "art"}}<img class="illustration" src="/assets/reading.svg" width="520" height="380" alt="">{{end}}
+{{define "snippetGuide"}}
+<details>
+    <summary>Lua examples and reference</summary>
+    <div class="stack">
+        <p>In Markdown, <code>&lt;%= ... %&gt;</code> inserts a value. Use <strong>Preview</strong> to see the result before publishing.</p>
+        <pre>Recent posts: &lt;%= posts{limit=5} %&gt;
+All posts: &lt;%= archive() %&gt;
+&lt;%= site.post_count %&gt; posts
+&lt;%= entry.word_count %&gt; words
+&lt;%= entry.fields.author or "Anonymous" %&gt;</pre>
+        <p>Use <code>&lt;% ... %&gt;</code> for statements. For example, only show a reading time for longer entries:</p>
+        <pre>&lt;% if entry.reading_time &gt; 1 then %&gt;
+&lt;%= entry.reading_time %&gt; min read
+&lt;% end %&gt;</pre>
+        <p>Write <code>&lt;%%</code> to display a literal <code>&lt;%</code>. Kitty skips inline code and fenced code blocks.</p>
+        <p>For a reusable greeting, create <strong>greeting</strong> in <strong>Settings → Snippets</strong>. Enter just the Lua function body, without tags:</p>
+        <pre>return "Hello, " .. (args.name or "reader")</pre>
+        <p>Then write <code>&lt;%= snippets.greeting{name="Kitty"} %&gt;</code> in Markdown to get <strong>Hello, Kitty</strong>.</p>
+        <p>Kitty runs Lua with GoLua. Only selected standard functions are available. Snippets cannot load packages, access files or make network requests.</p>
+        <div class="bar">
+            <a href="https://www.lua.org/manual/5.5/manual.html" target="_blank" rel="noopener">Lua 5.5 manual {{template "icon" "out"}}</a>
+            <a href="https://github.com/arnodel/golua#readme" target="_blank" rel="noopener">GoLua docs {{template "icon" "out"}}</a>
+        </div>
+    </div>
+</details>
+{{end}}

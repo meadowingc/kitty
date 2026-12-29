@@ -16,9 +16,11 @@ browser. It never changes your published site or exports.
 
 ## Snippets
 
-Enable Lua under **Settings → Snippets** and publish the settings. A
-**Snippet** button then appears in the editor. Embedded Lua and its
-delimiters are highlighted as you type, as are function bodies in Settings.
+Under **Settings → Snippets**, enable publish-time Lua and choose
+**Publish snippets**. The editor's **Snippet** button inserts common
+expressions. Open **Lua examples and reference** in either place for a
+quick guide. Kitty highlights embedded Lua, its delimiters and saved
+function bodies as you type.
 The colors follow the dashboard mode and never change the saved Markdown.
 Plain Markdown needs no setup. For example, put this on a page and choose it
 as your homepage:
@@ -50,19 +52,51 @@ Create a snippet named `greeting` with this function body:
 return "Hello, " .. (args.name or "reader") .. "!"
 ```
 
-Use `<%= snippets.greeting{name="Kitty"} %>` in Markdown or call
-`snippets.greeting()` from another snippet. The `args` table defaults to
-empty. The result is Markdown, not trusted HTML. Typing `{` does nothing.
-Use `<% ... %>` for statements, `<%= ... %>` for expressions and `<%%`
-for a literal opener. Leave code spans and fences alone. Don't evaluate
-generated text a second time. Count authored words before expansion to
-avoid self-reference.
+Use `<%= snippets.greeting{name="Kitty"} %>` in Markdown to get **Hello,
+Kitty!**. Calling `snippets.greeting()` from another snippet returns
+`Hello, reader!` because `args` defaults to an empty table.
 
-Each templated entry gets a fresh GoLua environment during preview and
-publication, never on a reader request. It includes basic functions such as
-`ipairs`, `pairs`, `tostring`, `tonumber` and limited string, table and math
-functions. There are no package loaders, clock, random, OS, file or network
-APIs. Compilation and execution use VM quotas (2 million CPU ticks, 12 MiB
+### Template syntax
+
+Kitty processes its own tags using [GoLua](https://github.com/arnodel/golua#readme).
+See the [Lua 5.5 reference manual](https://www.lua.org/manual/5.5/manual.html)
+for the language inside the tags. In a saved snippet, write Lua directly,
+without the tags, and `return` the Markdown you want to insert.
+
+| In Markdown | Result |
+| --- | --- |
+| `<%= entry.title %>` | Insert the value of an expression. `nil` inserts nothing. |
+| `<% local n = entry.reading_time %>` | Run a statement without inserting its value. Use `emit(value)` to write Markdown explicitly. |
+| `<%%= entry.title %>` | Display the literal text `<%= entry.title %>`. |
+
+Statements can span several tags. For example, show a reading time only
+when it exceeds one minute:
+
+```markdown
+<% if entry.reading_time > 1 then %>
+<%= entry.reading_time %> min read
+<% end %>
+```
+
+Kitty skips tags in inline code and fenced code blocks. The result is
+Markdown, not trusted HTML, and Kitty never evaluates generated tags a
+second time.
+
+### Available Lua functions
+
+Each templated entry gets a fresh environment during preview and
+publication, never on a reader request. In addition to Kitty's helpers,
+these are the available standard functions:
+
+| Library | Functions |
+| --- | --- |
+| Basic | `assert`, `error`, `ipairs`, `pairs`, `next`, `select`, `tonumber`, `tostring`, `type` |
+| `string` | `len`, `lower`, `upper`, `reverse`, `sub`, `find`, `match`, `gsub` |
+| `table` | `concat`, `insert`, `remove`, `sort` |
+| `math` | `ceil`, `floor`, `min`, `max`, `abs`, `sqrt` |
+
+There are no package loaders, clock, random, OS, file or network APIs.
+Compilation and execution use VM quotas (2 million CPU ticks, 12 MiB
 of accounted memory, 150 ms per entry). Expanded Markdown is limited to
 512 KiB per entry and the site has a combined 16 MiB template output limit.
 A failed build leaves the live generation unchanged. These in-process

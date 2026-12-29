@@ -126,14 +126,7 @@
 <form class="stack" action="/dashboard/snippets" method="post">
     {{.Global.CSRFField}}
     <label><input type="checkbox" name="lua" {{if $s.Source.Lua}}checked{{end}}> Enable publish-time Lua</label>
-    <details><summary>Examples and escaping</summary>
-        <pre>Recent posts: &lt;%= posts{limit=5} %&gt;
-All posts: &lt;%= archive() %&gt;
-&lt;%= site.post_count %&gt; posts
-&lt;%= entry.word_count %&gt; words
-&lt;%= entry.fields.author %&gt;</pre>
-        <p>Use <code>&lt;% ... %&gt;</code> for statements and <code>&lt;%%</code> for a literal opener. Code spans and fences are left alone.</p>
-    </details>
+    {{template "snippetGuide"}}
     {{range $name,$code := $s.Source.Snippets}}
     <details><summary>{{$name}}</summary>
         <label>Lua function body<textarea data-lua-code name="snippet_{{$name}}" rows="5" spellcheck="false">{{$code}}</textarea></label>

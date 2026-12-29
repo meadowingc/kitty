@@ -97,6 +97,7 @@
         <button data-lua="entry.word_count">Word count</button>
         <button data-lua="entry.reading_time">Reading time in minutes</button>
         {{range $name,$_:=.Data.Site.Source.Snippets}}<button data-lua="snippets.{{$name}}{}">{{$name}}</button>{{end}}
+        {{template "snippetGuide"}}
     </div>
 </dialog>
 {{end}}

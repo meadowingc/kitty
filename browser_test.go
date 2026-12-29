@@ -88,6 +88,69 @@ func TestEntryTypesInBrowser(t *testing.T) {
 	}
 }
 
+func TestIndentInBrowser(t *testing.T) {
+	p, app, _ := writingBrowser(t)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	body := p.MustElement("#paper textarea")
+	check := func(want string) {
+		t.Helper()
+		if !body.MustEval(`function(want) {
+			return document.activeElement === this && this.value === want &&
+				this.selectionStart === want.length && this.selectionEnd === want.length;
+		}`, want).Bool() {
+			t.Fatalf("expected caret after %q, got %q", want, body.MustProperty("value").Str())
+		}
+	}
+	outdent := func() {
+		p.KeyActions().Press(input.ShiftLeft).Type(input.Tab).Release(input.ShiftLeft).MustDo()
+	}
+	body.MustInput("Text")
+	p.Keyboard.MustType(input.Tab)
+	check("  Text")
+	outdent()
+	check("Text")
+	p.MustInsertText("\n- Parent\n- Child")
+	p.Keyboard.MustType(input.Tab)
+	check("Text\n- Parent\n  - Child")
+	p.Keyboard.MustType(input.Enter)
+	check("Text\n- Parent\n  - Child\n  - ")
+	outdent()
+	check("Text\n- Parent\n  - Child\n- ")
+	body.MustSelectAllText()
+	p.Keyboard.MustType(input.Escape, input.Tab)
+	if body.MustEval(`function() { return document.activeElement === this; }`).Bool() {
+		t.Fatal("Escape then Tab should leave the editor even with text selected")
+	}
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+	p.MustReload()
+	p.MustWait(`() => document.querySelector('#paper textarea')?.value === 'Text\n- Parent\n  - Child\n- '`)
+}
+
+func TestTaskShortcutInBrowser(t *testing.T) {
+	p, app, _ := writingBrowser(t)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	body := p.MustElement("#paper textarea").MustFocus()
+	toggle := func(want string) {
+		t.Helper()
+		p.KeyActions().Press(input.ControlLeft).Type(input.KeyL).Release(input.ControlLeft).MustDo()
+		if got := body.MustProperty("value").Str(); got != want {
+			t.Fatalf("Ctrl+L produced %q, want %q", got, want)
+		}
+	}
+	toggle("- [ ] ")
+	p.Keyboard.MustType(input.KeyA)
+	toggle("- [x] a")
+	toggle("- [ ] a")
+	p.Keyboard.MustType(input.Enter)
+	p.MustInsertText("Next\n  - Child\n\n1. [X] Done\nNotes")
+	body.MustSelectAllText()
+	toggle("- [x] a\n- [x] Next\n  - [ ] Child\n\n1. [ ] Done\n- [ ] Notes")
+	toggle("- [ ] a\n- [ ] Next\n  - [x] Child\n\n1. [x] Done\n- [x] Notes")
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+	p.MustReload()
+	p.MustWait(`() => document.querySelector('#paper textarea')?.value.endsWith('- [x] Notes')`)
+}
+
 func TestWorkspaceInBrowser(t *testing.T) {
 	p, app, _ := writingBrowser(t)
 	p.MustSetViewport(1200, 800, 1, false)

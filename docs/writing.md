@@ -11,6 +11,16 @@ caret outside the bold text. Selections still toggle formatting. Entry
 history is available from the editor. See [wiki links](content.md) and
 [themes and snippets](customization.md) for optional advanced tools.
 
+In the entry body, **Tab** indents the current line or selected lines by
+two spaces. Use it to nest a bullet under the preceding item. **Shift+Tab**
+removes one level. When wiki suggestions are open, Tab moves into the
+suggestions. Press **Escape**, then **Tab** or **Shift+Tab**, to move focus
+out of the editor.
+
+**Ctrl+L** (**Cmd+L** on macOS) turns the current line or selected lines
+into tasks. Press it again to check or uncheck them. Existing bullets and
+indentation are preserved.
+
 Use the [workspace theme](customization.md#workspace-themes) menu in the
 dashboard header to switch looks without leaving your draft. In **Focus**
 mode the menu moves to the bottom bar alongside the word count, save status
