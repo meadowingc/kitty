@@ -179,6 +179,7 @@ func dashboard(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		data["Wiki"] = targets
+		data["WikiBindings"] = sortedKeys(e.Current().Wiki)
 		data["Unresolved"] = unresolved(s.Source, e.Current(), idx)
 		tags := map[string]bool{}
 		for _, row := range s.Source.Entries {
@@ -332,7 +333,7 @@ func edit(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/dashboard", http.StatusSeeOther)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"version": result.Version, "path": result.Current().Path, "unresolved": missing})
+	writeJSON(w, 200, map[string]any{"version": result.Version, "path": result.Current().Path, "unresolved": missing, "wikiBindings": sortedKeys(result.Current().Wiki)})
 }
 
 func preview(w http.ResponseWriter, r *http.Request) {
@@ -357,7 +358,7 @@ func preview(w http.ResponseWriter, r *http.Request) {
 	e.Live = &copy
 	refs := references{}
 	collectReferences(refs, s.Source, Origin(s))
-	files, err := renderSite(s.Source, nil, Origin(s), refs, true)
+	files, err := renderSite(s.Source, nil, Origin(s), refs, id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

@@ -126,6 +126,25 @@ func TestWritingInBrowser(t *testing.T) {
 	}
 
 	p.MustElement("#focusMode").MustClick()
+	p.MustInsertText("\n[[First#intro|read]] [[Missing|draft]] `[[example]]` \\[[escaped]]\n")
+	p.MustEval(`() => {
+		const input = document.querySelector('#paper textarea');
+		const pos = input.value.indexOf('Missing') + 2;
+		input.setSelectionRange(pos, pos);
+	}`)
+	hint := p.MustElement("#wikiHint").MustWaitVisible()
+	if !strings.Contains(hint.MustText(), "Missing") || !p.MustEval(`() => {
+		const links = document.querySelectorAll('#paper .wiki-link');
+		return links.length === 2 && links[0].textContent === '[[First#intro|read]]'
+			&& !links[0].classList.contains('wiki-missing') && getComputedStyle(links[1]).textDecorationStyle === 'wavy';
+	}`).Bool() {
+		t.Fatal("expected only the missing wiki link to be flagged")
+	}
+	p.MustEval(`() => {
+		const input = document.querySelector('#paper textarea');
+		input.setSelectionRange(input.value.length, input.value.length);
+	}`)
+	hint.MustWaitInvisible()
 	p.MustInsertText("\n" + strings.Repeat("A long paragraph that wraps onto another line. ", 50))
 	p.Keyboard.MustType(input.KeyA)
 	p.MustWaitIdle()

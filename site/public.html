@@ -27,6 +27,11 @@ blockquote{border-left:.15rem solid var(--accent);padding-left:1em;margin-left:0
 main>ul{list-style:none;padding:0;margin-block:2rem}main>ul li{border-bottom:1px solid var(--rule);padding:.65rem 0}main>ul a{text-decoration:none}
 .tag{color:var(--accent);margin-right:.75em}
 {{.CSS}}
+{{if .Preview}}
+article a[href^="/dashboard/entry/new?title="] {
+  color: #a7192d; background: #ffe4e7; text-decoration: underline wavy; text-underline-offset: .18em;
+}
+{{end}}
 </style>
 </head>
 <body>

@@ -70,7 +70,7 @@ func collectReferences(index references, src database.Source, origin string) {
 	for _, r := range listed(src) {
 		from := origin + "/" + r.Path + "/"
 		base, _ := url.Parse(from)
-		doc := goldmark.DefaultParser().Parse(text.NewReader([]byte(wiki.render(src, r))))
+		doc := goldmark.DefaultParser().Parse(text.NewReader([]byte(wiki.render(src, r, false))))
 		seen := map[string]bool{}
 		_ = ast.Walk(doc, func(n ast.Node, enter bool) (ast.WalkStatus, error) {
 			if l, ok := n.(*ast.Link); ok && enter {
@@ -105,14 +105,16 @@ type rss struct {
 }
 
 func build(src database.Source, media Tree, origin string, refs references) (Tree, error) {
-	return renderSite(src, media, origin, refs, false)
+	return renderSite(src, media, origin, refs, "")
 }
 
-func renderSite(src database.Source, media Tree, origin string, refs references, preview bool) (Tree, error) {
+func renderSite(src database.Source, media Tree, origin string, refs references, previewID string) (Tree, error) {
+	preview := previewID != ""
 	out := Tree{}
 	rows := listed(src)
 	idx := indexWiki(src)
 	bodies := map[string]string{}
+	var previewBody string
 	scriptData := map[string]template.JS{}
 	if src.JavaScript && !preview && src.Script != "" {
 		out["html/assets/site.js"] = []byte(src.Script)
@@ -148,7 +150,11 @@ func renderSite(src database.Source, media Tree, origin string, refs references,
 			copy.Body = body
 			scriptData[id] = data
 		}
-		bodies[id] = idx.render(src, &copy)
+		bodies[id] = idx.render(src, &copy, false)
+		if preview && id == previewID {
+			// Keep editor-only links out of the Gemini preview and feeds.
+			previewBody = idx.render(src, &copy, true)
+		}
 	}
 	markdown := goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Footnote), goldmark.WithParserOptions(parser.WithAutoHeadingID()))
 	gem := goldmark.New(goldmark.WithRenderer(gmtext.New()))
@@ -322,7 +328,11 @@ func renderSite(src database.Source, media Tree, origin string, refs references,
 		if r == nil {
 			continue
 		}
-		body, err := render(bodies[id], "")
+		markdownBody := bodies[id]
+		if preview && id == previewID {
+			markdownBody = previewBody
+		}
+		body, err := render(markdownBody, "")
 		if err != nil {
 			return nil, err
 		}

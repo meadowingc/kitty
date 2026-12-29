@@ -36,14 +36,13 @@
     parent.append(span);
   }
 
-  // Mask tags before Markdown parses operators such as * or _, then restore
+  // Mask tags and wiki links before Markdown parses operators such as * or _, then restore
   // their exact text in the display layer. Never edit the underlying textarea.
-  function templates(preview, mode, editor) {
-    const source = editor.textarea.value;
-    if (mode !== 'normal' || !source.includes('<%')) return;
+  function highlightMarkdown(preview, source, enableLua, wikiLink) {
+    if (!source.includes('[[') && !(enableLua && source.includes('<%'))) return;
     const marker = '\uE000' + (source.match(/\uE000+/g) || []).reduce((longest, run) => run.length > longest.length ? run : longest, '');
     const parts = [];
-    const opener = /^(?: {0,3}> ?)* {0,3}(`{3,}|~{3,}).*$|^(?: {4}|\t).*|`+|<%%|<%=?/gm;
+    const opener = /^(?: {0,3}> ?)* {0,3}(`{3,}|~{3,}).*$|^(?: {4}|\t).*|`+|<%%|<%=?|(?<!\\)\[\[([^[\]\n|#]+)(?:#[^|\]\n]*)?(?:\|[^\]\n]+)?\]\]/gm;
     let masked = '', from = 0, match;
     while ((match = opener.exec(source))) {
       const start = match.index, value = match[0];
@@ -61,7 +60,13 @@
         if (end.exec(source)) opener.lastIndex = end.lastIndex;
         continue;
       }
-      if (!value.startsWith('<%') || value === '<%%') continue;
+      if (match[2]) {
+        masked += source.slice(from, start) + marker + parts.length + marker;
+        parts.push(wikiLink(value, match[2], start));
+        from = opener.lastIndex;
+        continue;
+      }
+      if (!enableLua || !value.startsWith('<%') || value === '<%%') continue;
       const close = source.indexOf('%>', start + 2);
       const lineEnd = close < 0 ? source.indexOf('\n', start) : close;
       const end = lineEnd < 0 ? source.length : lineEnd;
@@ -111,7 +116,7 @@
     preview.replaceChildren(display.content);
   }
 
-  window.kittyLua = {templates};
+  window.highlightMarkdown = highlightMarkdown;
   for (const input of document.querySelectorAll('textarea[data-lua-code]')) {
     const box = document.createElement('span');
     box.className = 'lua-editor';

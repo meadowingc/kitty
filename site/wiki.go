@@ -113,7 +113,7 @@ func (idx wikiIndex) resolve(r *database.Revision, name string) string {
 	return idx[key]
 }
 
-func (idx wikiIndex) render(src database.Source, r *database.Revision) string {
+func (idx wikiIndex) render(src database.Source, r *database.Revision, preview bool) string {
 	return transformWiki(r.Body, func(name, fragment, label string) string {
 		if label == "" {
 			label = name
@@ -123,6 +123,9 @@ func (idx wikiIndex) render(src database.Source, r *database.Revision) string {
 		label = markdownEscape.Replace(label)
 		target := src.Entries[idx.resolve(r, name)]
 		if target == nil || target.Live == nil || target.Live.Unlisted {
+			if preview {
+				return "[" + label + "](/dashboard/entry/new?title=" + url.QueryEscape(strings.TrimSpace(name)) + ` "No unique published match. Start a new entry.")`
+			}
 			return label
 		}
 		if fragment != "" {

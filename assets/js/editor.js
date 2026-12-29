@@ -51,12 +51,6 @@
     if (!canShare) form.elements.discover.checked = false;
   }
 
-  function showMissing(names) {
-    const output = $('#wikiWarning');
-    output.hidden = !names?.length;
-    output.textContent = names?.length ? `No unique published match: ${names.join(', ')}. Check the spelling or use the path.` : '';
-  }
-
   function changed() {
     $('#pathExample').textContent = form.elements.path.value.replace(/^\/+/, '') || '…';
     updateFields();
@@ -80,7 +74,7 @@
     if (response.status === 409) conflict = true;
     if (!response.ok) throw new Error(await response.text());
     const saved = await response.json();
-    if (!dirty) showMissing(saved.unresolved);
+    if (!dirty) wiki.saved(saved.unresolved, saved.wikiBindings);
     if (!version) history.replaceState(null, '', endpoint);
     version = saved.version;
     baseVersion = version;
@@ -187,6 +181,7 @@
     } else if (local) localStorage.removeItem(key);
   } catch {}
   count();
+  const wiki = window.wikiHighlighter(wikiTargets, wikiBindings, missingLinks);
   const [editor] = new OverType('#paper', {
     value: body.value, toolbar: true, autoResize: true, minHeight: '42vh',
     toolbarButtons: window.defaultToolbarButtons.filter(button => button.name !== 'viewMode'),
@@ -195,7 +190,7 @@
     mobile: {fontSize:'16px', lineHeight:1.65, padding:'18px 0'},
     placeholder: 'Start writing in Markdown…', spellcheck: true,
     textareaProps: {'aria-label':'Markdown'},
-    onRender: window.kittyLua?.templates,
+    onRender: wiki.render,
     onChange(value) {
       if (body.value === value) return;
       body.value = value;
@@ -205,7 +200,7 @@
   });
   body.hidden = true;
   updateFields();
-  showMissing(missingLinks);
+  wiki.attach(editor.textarea);
   if ($('#entryHistory')) $('#entryHistory').onclick = e => {
     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();

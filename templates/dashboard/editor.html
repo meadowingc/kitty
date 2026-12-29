@@ -31,6 +31,7 @@
         </div>
         <textarea id="body" name="body" aria-label="Markdown" rows="16">{{$r.Body}}</textarea>
         <div id="paper"></div>
+        <output id="wikiHint" hidden></output>
         <div id="wikiSuggestions" class="bar" hidden></div>
         <output id="wikiWarning" class="hint" hidden></output>
         <div class="bar paper-foot">
@@ -113,9 +114,10 @@
 </dialog>
 {{end}}
 {{define "scripts"}}
-<script>const wikiTargets = {{.Data.Wiki}}, missingLinks = {{.Data.Unresolved}};</script>
+<script>const wikiTargets = {{.Data.Wiki}}, wikiBindings = {{.Data.WikiBindings}}, missingLinks = {{.Data.Unresolved}};</script>
 <script src="/assets/js/overtype.min.js"></script>
-{{if .Data.Site.Source.Lua}}<script src="/assets/js/lua.js"></script>{{end}}
+<script src="/assets/js/highlight.js"></script>
+<script src="/assets/js/wiki.js"></script>
 <script src="/assets/js/formatting.js"></script>
 <script src="/assets/js/editor.js"></script>
 {{end}}

@@ -96,15 +96,42 @@ func TestWikiRename(t *testing.T) {
 	if err := promote(&src, "a", false, time.Now()); err != nil {
 		t.Fatal(err)
 	}
+
 	if r.Body != "[[New title#section|read it]] [[Alias]] [[new]] `[[first]]`\n\n```\n[[first]]\n```" || !strings.HasSuffix(draft.Body, "Private [[new]]") || src.Entries["b"].Version != 5 {
 		t.Fatal(r.Body, draft.Body)
 	}
 	idx := indexWiki(src)
-	if got := idx.render(src, r); !strings.Contains(got, "[read it](/new/#section)") || strings.Contains(got, "Private") {
+	if got := idx.render(src, r, false); !strings.Contains(got, "[read it](/new/#section)") || strings.Contains(got, "Private") {
 		t.Fatal(got)
 	}
 	next.Unlisted = true
-	if got := idx.render(src, r); strings.Contains(got, "/new/") {
+	if got := idx.render(src, r, false); strings.Contains(got, "/new/") {
 		t.Fatal(got)
+	}
+}
+
+func TestMissingWikiPreview(t *testing.T) {
+	src := database.NewSource("Demo")
+	src.Entries["a"] = &database.Entry{Live: &database.Revision{
+		ID: "a", Path: "notes", Title: "Notes", Type: "post", Published: time.Now().UTC(),
+		Body: "[[Notes#intro|here]] [[Tea & Coffee#menu|drinks]] `[[Example]]`",
+	}}
+	preview, err := renderSite(src, nil, "https://example.org", nil, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	published, err := build(src, nil, "https://example.org", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const page = "html/notes/index.html"
+	html := string(preview[page])
+	if !strings.Contains(html, `href="/notes/#intro"`) || !strings.Contains(html, `href="/dashboard/entry/new?title=Tea+%26+Coffee"`) ||
+		!strings.Contains(html, `>drinks</a>`) || !strings.Contains(html, `<code>[[Example]]</code>`) {
+		t.Fatal(html)
+	}
+	if !strings.Contains(string(published[page]), `</a> drinks <code>`) || strings.Contains(string(published[page]), "/dashboard/") ||
+		string(preview["gemini/notes/index.gmi"]) != string(published["gemini/notes/index.gmi"]) {
+		t.Fatal("private wiki diagnostics changed public HTML or Gemini")
 	}
 }

@@ -110,7 +110,7 @@ func checkInstall() error {
 			}
 		}
 	}
-	for _, name := range []string{"assets/kitty.svg", "assets/icons.svg", "assets/reading.svg", "assets/css/main.css", "assets/css/studio.css", "assets/js/overtype.min.js", "assets/js/editor.js", "assets/js/formatting.js", "assets/js/passkeys.js", "assets/js/lua.js", "templates/layout.html", "templates/demo.html", "templates/dashboard/editor.html", "templates/dashboard/admin.html", "templates/dashboard/settings.html"} {
+	for _, name := range []string{"assets/kitty.svg", "assets/icons.svg", "assets/reading.svg", "assets/css/main.css", "assets/css/studio.css", "assets/js/overtype.min.js", "assets/js/editor.js", "assets/js/formatting.js", "assets/js/passkeys.js", "assets/js/highlight.js", "assets/js/wiki.js", "templates/layout.html", "templates/demo.html", "templates/dashboard/editor.html", "templates/dashboard/admin.html", "templates/dashboard/settings.html"} {
 		if info, err := os.Stat(name); err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 			return fmt.Errorf("missing release file: %s", name)
 		}

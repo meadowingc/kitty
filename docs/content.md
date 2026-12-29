@@ -33,8 +33,11 @@ a separate choice.
 ## Wiki links
 
 Type `[[` to see suggestions. Use `[[Title]]`, `[[path#heading|label]]`
-or an alias from Entry settings. Missing or ambiguous targets become text
-for readers and appear under **Unresolved wiki links** in Writing. Links
+or an alias from Entry settings. A red wavy underline means there's no unique
+published match. Hover, tap or move the caret into the link to see why,
+including in Focus mode. In the private HTML preview, select a red link to
+start a new entry with that title. Missing or ambiguous targets become plain
+text for readers and appear under **Unresolved wiki links** in Writing. Links
 to listed entries retain their target IDs in front matter. On publication
 Kitty updates matched references across live, scheduled and working copies
 without publishing other drafts. Code spans, fences, aliases, fragments and
