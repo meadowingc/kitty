@@ -36,6 +36,26 @@
 .meta span + span { margin-left: .45rem }
 .entry form { grid-column: 3/-1 }
 .empty-result { text-align: center; padding-block: 3rem; margin: auto }
+.device-status, #offlineStatus { font-size: .9rem; color: var(--muted) }
+.device-status { margin-bottom: 1rem; justify-content: space-between }
+#offlineWelcome .stack { gap: 1rem }
+#offlineWelcome .bar { flex-wrap: wrap }
+#offlineWelcome p { margin: 0 }
+#storageWarning { margin: 1rem auto; max-width: 60rem }
+.offline-new select { width: auto; max-width: 10rem }
+.offline-new { gap: .5rem }
+.offline-new > * { flex: 1 1 auto }
+.offline-new .button { white-space: nowrap }
+#localEntries .entry { grid-template-columns: auto minmax(0, 1fr) auto }
+#localEntries .badge { text-align: center }
+#pendingEntries:empty { display: none }
+#pendingEntries { padding: .7rem 1rem; border-radius: .6rem; background: var(--wash) }
+#pendingEntries a { display: block; padding-block: .4rem }
+#reviewDraft { width: min(58rem, 95vw) }
+.versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem }
+.versions textarea { font: 1rem/1.5 var(--mono); min-height: 10rem }
+.versions pre { font-weight: 400 }
+.focus #writer #syncNotice:has(#reviewChanges:not([hidden])) { display: flex !important }
 .states { display: flex; flex-wrap: wrap; justify-content: end; gap: .4rem }
 .badge { display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem; font-weight: 600; line-height: 1.4; padding: .28rem .65rem; border-radius: 2rem; color: var(--muted); background: var(--soft) }
 .badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor }
@@ -161,6 +181,7 @@ input::file-selector-button { background: var(--wash); color: var(--accent); pad
 .settings nav a { display: flex; align-items: center; gap: .7rem; color: var(--muted); font-weight: 600; text-decoration: none; padding: .65rem .8rem; border-radius: .5rem }
 .settings nav a:hover, .settings nav a[aria-current] { background: var(--wash); color: var(--accent) }
 #sectionPicker { display: none }
+#offline-writing { scroll-margin-top: 5rem }
 .settings nav a[href="#domains"] { margin-top: 1rem }
 .settings section { display: flex; flex-direction: column; gap: 1.15rem; scroll-margin-top: 1.5rem }
 .settings h2 { border-bottom: 1px solid var(--line); padding-bottom: 1rem }
@@ -243,6 +264,7 @@ input::file-selector-button { background: var(--wash); color: var(--accent); pad
     .states { max-width: 12rem }
 }
 @media (max-width: 620px) {
+    #localEntries .entry { grid-template-columns: minmax(0, 1fr) auto }
     .page-head { padding-bottom: 1rem }
     .page-head h1 { font-size: 2.05rem }
     .page-head > div:first-child { flex: 1 }

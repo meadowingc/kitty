@@ -98,6 +98,15 @@ func initRouter() http.Handler {
 	})
 
 	fileServer := http.FileServer(http.Dir("./assets"))
+	r.Get("/dashboard-worker.js", func(w http.ResponseWriter, r *http.Request) {
+		script, err := os.ReadFile("assets/js/worker.js")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		fmt.Fprintf(w, "const build = %q;\n%s", "kitty-assets-"+buildRevision, script)
+	})
 	r.Handle("/assets/*", http.StripPrefix("/assets", fileServer))
 
 	return site.HostRouter(r)

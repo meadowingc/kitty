@@ -28,7 +28,7 @@ func TestInvitationExpiryAndLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := GetDB().Model(&Invitation{}).Where("digest=?", inviteDigest(code)).Update("expires_at", time.Now().UTC().Add(-time.Minute)).Error; err != nil {
+	if err := GetDB().Model(&Invitation{}).Where("digest=?", TokenDigest(code)).Update("expires_at", time.Now().UTC().Add(-time.Minute)).Error; err != nil {
 		t.Fatal(err)
 	}
 	if !errors.Is(RegisterInvited(&User{Username: "expired"}, code), ErrInvitation) {
@@ -58,6 +58,13 @@ func TestRequiredDatabaseDoesNotCreateState(t *testing.T) {
 }
 
 func TestUpgradeSitesDatabase(t *testing.T) {
+	t.Run("v1", func(t *testing.T) {
+		testUpgrade(t, `DROP TABLE redemptions; DROP TABLE invitations; DROP TABLE suspensions; PRAGMA user_version=1`)
+	})
+	t.Run("v2", func(t *testing.T) { testUpgrade(t, `PRAGMA user_version=2`) })
+}
+
+func testUpgrade(t *testing.T, downgrade string) {
 	path := filepath.Join(t.TempDir(), "sites.db")
 	db, err := openDatabase(path, false)
 	if err != nil {
@@ -66,7 +73,8 @@ func TestUpgradeSitesDatabase(t *testing.T) {
 	if err := db.Create(&User{Username: "existing"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Exec("DROP TABLE redemptions; DROP TABLE invitations; DROP TABLE suspensions; PRAGMA user_version=1").Error; err != nil {
+	if err := db.Exec(`DROP TABLE logins; ALTER TABLE users ADD COLUMN session_token TEXT;
+		UPDATE users SET session_token = 'old-login'; ` + downgrade).Error; err != nil {
 		t.Fatal(err)
 	}
 	conn, _ := db.DB()
@@ -80,6 +88,14 @@ func TestUpgradeSitesDatabase(t *testing.T) {
 	var user User
 	if err := ActiveUsers(db).First(&user).Error; err != nil || user.Username != "existing" || !db.Migrator().HasTable(&Redemption{}) {
 		t.Fatal("upgrade failed", err)
+	}
+	var login Login
+	if err := db.Where("digest=?", TokenDigest("old-login")).First(&login).Error; err != nil || login.UserID != user.ID {
+		t.Fatal("login lost on upgrade", err)
+	}
+	var remaining int
+	if err := db.Raw("SELECT count(*) FROM users WHERE session_token IS NOT NULL").Scan(&remaining).Error; err != nil || remaining != 0 {
+		t.Fatal("legacy token still stored", err)
 	}
 }
 

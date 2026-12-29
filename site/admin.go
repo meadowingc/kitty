@@ -71,12 +71,11 @@ func administration(w http.ResponseWriter, r *http.Request) {
 				if action == "resume" {
 					return tx.Delete(&row).Error
 				}
-				res := tx.Model(&database.User{}).Where("id=?", id).Update("session_token", nil)
-				if res.Error != nil {
-					return res.Error
+				if err := tx.Select("id").First(&database.User{}, id).Error; err != nil {
+					return err
 				}
-				if res.RowsAffected != 1 {
-					return gorm.ErrRecordNotFound
+				if err := tx.Where("user_id = ?", id).Delete(&database.Login{}).Error; err != nil {
+					return err
 				}
 				return tx.Create(&row).Error
 			})

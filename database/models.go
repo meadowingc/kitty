@@ -15,7 +15,7 @@ type User struct {
 	gorm.Model
 	Username              string `gorm:"uniqueIndex"`
 	PasswordHash          []byte
-	SessionToken          string `gorm:"uniqueIndex"`
+	SessionToken          string `gorm:"-"` // Initial login, never persisted on the account.
 	WebAuthnHandle        []byte
 	PasswordLoginDisabled bool
 }
@@ -151,6 +151,11 @@ func register(user *User, digest string) error {
 		}
 		if err := tx.Create(user).Error; err != nil {
 			return err
+		}
+		if user.SessionToken != "" {
+			if err := NewLogin(tx, user.ID, user.SessionToken); err != nil {
+				return err
+			}
 		}
 		s := Site{UserID: user.ID, Handle: user.Username, Repository: uuid.NewString(), Source: NewSource(user.Username)}
 		if err := tx.Create(&s).Error; err != nil {

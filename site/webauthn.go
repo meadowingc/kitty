@@ -363,25 +363,10 @@ func PasskeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Issue a session exactly like password login does.
-	token, err := generateAuthToken()
-	if err != nil {
+	if err := signIn(w, matchedUser.ID, false); err != nil {
 		http.Error(w, "Error signing in", http.StatusInternalServerError)
 		return
 	}
-	if res := database.ActiveUsers(database.GetDB()).Model(matchedUser).Update("session_token", token); res.Error != nil || res.RowsAffected != 1 {
-		http.Error(w, "Error signing in", http.StatusInternalServerError)
-		return
-	}
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     string(AuthenticatedUserTokenCookieName),
-		Value:    token,
-		Path:     "/",
-		MaxAge:   365 * 24 * 60 * 60,
-		HttpOnly: true,
-		Secure:   !constants.DEBUG_MODE,
-		SameSite: http.SameSiteLaxMode,
-	})
 
 	writeJSON(w, http.StatusOK, map[string]string{"redirect": "/dashboard"})
 }

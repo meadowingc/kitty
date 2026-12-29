@@ -223,6 +223,18 @@
   </select>
 </label>
 <output id="modeStatus" role="status" hidden></output>
+<div class="stack" id="offline-writing">
+    <h3>Offline writing</h3>
+    <p>This setting applies <strong>only to this browser profile</strong>. Turn on offline writing separately in other browsers or on other devices.</p>
+    <p>Use a trusted device. This browser stores private drafts and syncs changes while Kitty is open. If space runs low, Kitty keeps unsynced work first, then recent entries. Signing out removes only this browser’s offline copy.</p>
+    <div class="bar">
+        <button type="button" id="offlineToggle">Enable offline writing</button>
+        <button type="button" id="installKitty" hidden>Install Kitty</button>
+    </div>
+    <output id="offlineStatus" role="status"></output>
+    <small id="offlineUsage" hidden></small>
+    <small id="installHint">For quick access, choose Install app or Add to Home Screen in your browser menu.</small>
+</div>
 </section>
 <section id="account-settings">
 <h2>Account</h2>
@@ -300,7 +312,8 @@
   picker.hidden = false;
   picker.onchange = () => location.hash = picker.value;
   function showSection() {
-    const hash = location.hash === '#main' ? picker.value : location.hash;
+    const offline = location.hash === '#offline-writing';
+    const hash = offline ? '#workspace' : location.hash === '#main' ? picker.value : location.hash;
     const active = sections.find(link => link.hash === hash) || sections[0];
     picker.value = active.hash;
     for (const link of sections) {
@@ -308,7 +321,8 @@
       if (link === active) link.setAttribute('aria-current', 'location');
       else link.removeAttribute('aria-current');
     }
-    if (location.hash === active.hash) window.scrollTo(0, 0);
+    if (offline) document.getElementById('offline-writing').scrollIntoView();
+    else if (location.hash === active.hash) window.scrollTo(0, 0);
   }
   showSection();
   window.addEventListener('hashchange', showSection);

@@ -114,7 +114,7 @@
   window.addEventListener('storage', event => {
     if (event.key === key) apply(event.newValue);
   });
-  document.addEventListener('DOMContentLoaded', () => {
+  document.addEventListener('DOMContentLoaded', async () => {
     const select = picker();
     select.onchange = choose;
     for (const radio of document.querySelectorAll('#workspace input[name=workspace]')) radio.onchange = choose;
@@ -122,6 +122,8 @@
 
     const bar = document.querySelector('#focusBar');
     if (!bar) return;
+    await window.editorReady;
+    if (!document.querySelector('#focusMode')) return;
     pocketCaret(OverType.getInstance('#paper'));
     const focus = document.querySelector('#focusMode');
     const status = document.querySelector('#status');

@@ -24,6 +24,12 @@ localhost support, or `curl --resolve alice.localhost:6835:127.0.0.1
 http://alice.localhost:6835/`. The first publication creates the homepage.
 Gemini uses `/<handle>/` on the configured Gemini listener.
 
+For [offline writing](writing.md#writing-offline), use HTTPS or localhost
+and a browser with service workers, Cache Storage, IndexedDB and Web Locks.
+Serve `/dashboard-worker.js` and `/assets/` on the application origin.
+Don't proxy-cache the dashboard or library. Sign-ins are independent per
+device; suspension revokes all sessions but cannot erase offline copies.
+
 Registration is open by default. For a new private instance, bootstrap
 with a random `KITTY_INVITE` shared code and register the operator. Look
 up the numeric ID in the sites DB (`SELECT id,username FROM users;`).
@@ -165,8 +171,10 @@ binding before relinquishing a domain.
 
 ## Separate package and offline operator backups
 
-The sites v1 → v2 upgrade adds invitation, redemption and suspension tables
-on first open (including `kitty check`). Stop the old process and copy its
+Opening a sites v1 or v2 database (including `kitty check`) upgrades it to
+v3. This adds any missing invitation, redemption and suspension tables and
+moves existing logins to expiring, per-device sessions stored as token
+digests. Stop the old process and copy its
 state **before** running the new binary. Restore that copy to a separate
 location for an old-binary rollback; do not downgrade a live database.
 

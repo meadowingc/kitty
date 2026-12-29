@@ -7,9 +7,42 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
+
+func loginCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: string(AuthenticatedUserTokenCookieName), Value: token, Path: "/",
+		MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, Secure: !constants.DEBUG_MODE, SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func signIn(w http.ResponseWriter, id uint, password bool) error {
+	token, err := generateAuthToken()
+	if err != nil {
+		return err
+	}
+	err = database.GetDB().Transaction(func(tx *gorm.DB) error {
+		q := database.ActiveUsers(tx).Select("id")
+		if password {
+			q = q.Where("password_login_disabled = ?", false)
+		}
+		if err := q.First(&database.User{}, id).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("expires_at <= ?", time.Now().UTC()).Delete(&database.Login{}).Error; err != nil {
+			return err
+		}
+		return database.NewLogin(tx, id, token)
+	})
+	if err == nil {
+		loginCookie(w, token)
+	}
+	return err
+}
 
 func UserSignIn(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
@@ -44,27 +77,10 @@ func UserSignIn(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		// Generate a new token for the session
-		token, err := generateAuthToken()
-		if err != nil {
+		if err := signIn(w, admin.ID, true); err != nil {
 			http.Error(w, "Error signing in", http.StatusInternalServerError)
 			return
 		}
-
-		if res := database.ActiveUsers(database.GetDB()).Model(&admin).Where("password_login_disabled = ?", false).Update("session_token", token); res.Error != nil || res.RowsAffected != 1 {
-			http.Error(w, "Error signing in", http.StatusInternalServerError)
-			return
-		}
-
-		http.SetCookie(w, &http.Cookie{
-			Name:     string(AuthenticatedUserTokenCookieName),
-			Value:    token,
-			Path:     "/",
-			MaxAge:   365 * 24 * 60 * 60, // 1 year
-			HttpOnly: true,
-			Secure:   !constants.DEBUG_MODE,
-			SameSite: http.SameSiteLaxMode,
-		})
 
 		http.Redirect(w, r, "/dashboard", http.StatusSeeOther)
 	}
@@ -127,25 +143,14 @@ func UserSignUp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		http.SetCookie(w, &http.Cookie{
-			Name:     string(AuthenticatedUserTokenCookieName),
-			Value:    token,
-			Path:     "/",
-			MaxAge:   365 * 24 * 60 * 60, // 1 year
-			HttpOnly: true,
-			Secure:   !constants.DEBUG_MODE,
-			SameSite: http.SameSiteLaxMode,
-		})
-
-		// Redirect to the admin sign-in page after successful sign-up
+		loginCookie(w, token)
 		http.Redirect(w, r, "/dashboard", http.StatusSeeOther)
 	}
 }
 
 func UserLogout(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Clear-Site-Data", `"storage"`)
-	if user := getSignedInUserOrNil(r); user != nil {
-		if err := database.GetDB().Model(&database.User{}).Where("id=? AND session_token=?", user.ID, user.SessionToken).Update("session_token", nil).Error; err != nil {
+	if cookie, err := r.Cookie(string(AuthenticatedUserTokenCookieName)); err == nil {
+		if err := database.GetDB().Where("digest = ?", database.TokenDigest(cookie.Value)).Delete(&database.Login{}).Error; err != nil {
 			http.Error(w, "Could not sign out; retry", http.StatusInternalServerError)
 			return
 		}

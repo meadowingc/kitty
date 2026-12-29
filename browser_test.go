@@ -3,20 +3,28 @@
 package main
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/input"
 	"github.com/go-rod/rod/lib/launcher"
+	"github.com/go-rod/rod/lib/proto"
 )
 
 // Use the actual router, host dispatch and CSRF middleware, not a parallel
 // test-only implementation. The browser resolves *.localhost on loopback.
 func writingBrowser(t *testing.T) (*rod.Page, string, string) {
+	t.Helper()
+	return browserWithNetwork(t, nil)
+}
+
+func browserWithNetwork(t *testing.T, disconnected *atomic.Bool) (*rod.Page, string, string) {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("headless browser")
@@ -33,7 +41,14 @@ func writingBrowser(t *testing.T) (*rod.Page, string, string) {
 	port := strings.Split(srv.Listener.Addr().String(), ":")[1]
 	app := "http://localhost:" + port
 	t.Setenv("KITTY_APP_URL", app)
-	srv.Config.Handler = initRouter()
+	router := initRouter()
+	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// DevTools' offline emulation only affects the page, not its service worker.
+		if disconnected != nil && disconnected.Load() {
+			panic(http.ErrAbortHandler)
+		}
+		router.ServeHTTP(w, r)
+	})
 	srv.Start()
 	l := launcher.New().Headless(true)
 	browser := rod.New().ControlURL(l.MustLaunch()).MustConnect()
@@ -44,7 +59,445 @@ func writingBrowser(t *testing.T) (*rod.Page, string, string) {
 	p.MustElement("#password").MustInput("hello-browser")
 	p.MustElement("button[type=submit]").MustClick()
 	p.MustElement(".new-entry")
+	p.MustWaitLoad()
 	return p, app, "http://alice.localhost:" + port
+}
+
+func offlineBrowser(t *testing.T) (*rod.Page, string, func(bool)) {
+	t.Helper()
+	var disconnected atomic.Bool
+	p, app, _ := browserWithNetwork(t, &disconnected)
+	p.MustNavigate(app + "/dashboard/settings#workspace")
+	p.MustElement("#offlineToggle").MustClick()
+	p.MustWait(`() => document.querySelector('#offlineStatus').textContent !== '' && !document.querySelector('#offlineToggle').disabled`)
+	if !strings.Contains(p.MustElement("#offlineStatus").MustText(), "Available offline") {
+		t.Fatal(p.MustElement("#offlineStatus").MustText())
+	}
+	p.MustWait(`() => !!navigator.serviceWorker.controller`)
+	return p, app, func(offline bool) {
+		t.Helper()
+		disconnected.Store(offline)
+		if err := (proto.NetworkEmulateNetworkConditions{Offline: offline, DownloadThroughput: -1, UploadThroughput: -1}).Call(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestOfflineWelcomeInBrowser(t *testing.T) {
+	p, app, _ := writingBrowser(t)
+	p.MustSetViewport(390, 844, 1, true)
+	if p.MustElement("#offlineWelcome").MustProperty("open").Bool() {
+		t.Fatal("unexpected install prompt in a browser tab")
+	}
+	p.MustEvalOnNewDocument(`Object.defineProperty(navigator, 'standalone', {value: true})`)
+	p.MustNavigate(app + "/dashboard").MustWaitLoad()
+	p.MustElement("#offlineWelcome").MustWaitVisible()
+	if p.MustEval(`() => document.documentElement.scrollWidth > innerWidth || !!localStorage.getItem('kitty-offline')`).Bool() {
+		t.Fatal("prompt overflows or downloaded writing before permission")
+	}
+	p.MustElement("#welcomeLater").MustClick()
+	p.MustReload().MustWaitLoad()
+	if p.MustElement("#offlineWelcome").MustProperty("open").Bool() {
+		t.Fatal("repeated a dismissed prompt")
+	}
+	p.MustElement("#deviceLink").MustClick()
+	p.MustElement("#offlineToggle").MustWaitVisible()
+	p.MustWait(`() => {
+		const rect = document.querySelector('#offlineToggle').getBoundingClientRect();
+		return rect.top > document.querySelector('#sectionPicker').getBoundingClientRect().bottom && rect.bottom <= innerHeight;
+	}`)
+}
+
+func TestOfflineNavigationInBrowser(t *testing.T) {
+	p, app, disconnect := offlineBrowser(t)
+	p.MustSetViewport(390, 844, 1, true)
+	p.MustNavigate(app + "/dashboard").MustWaitLoad()
+	disconnect(true)
+	p.MustElement(`nav a[href="/dashboard/history"]`).MustClick()
+	p.MustElementR("#libraryNotice", "History needs a connection").MustWaitVisible()
+	if p.MustInfo().URL != app+"/dashboard" || p.MustElement("#reopenDashboard").MustVisible() {
+		t.Fatal("offline fallback should identify itself as Writing and wait for reconnection")
+	}
+	disconnect(false)
+	p.MustElementR("#reopenDashboard", "Open History").MustClick()
+	p.MustElement(`nav a[aria-current=page][href="/dashboard/history"]`).MustWaitVisible()
+	disconnect(true)
+	p.MustNavigate(app + "/dashboard")
+	p.MustElement("#localEntries")
+	disconnect(false)
+	p.MustElementR("#reopenDashboard", "Reopen online").MustClick()
+	p.MustElement(".new-entry").MustWaitVisible()
+}
+
+func TestOfflineDownloadResumeInBrowser(t *testing.T) {
+	p, app, _ := writingBrowser(t)
+	p.MustNavigate(app + "/dashboard/settings#offline-writing").MustWaitLoad()
+	p.MustEval(`async () => {
+		for (const title of ['First', 'Second']) {
+			const response = await fetch('/dashboard/entry/' + crypto.randomUUID(), {
+				method:'POST', headers:{'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content},
+				body:new URLSearchParams({action:'save', version:0, title, type:'post', body:'a'.repeat(550000)})
+			});
+			if (!response.ok) throw new Error(await response.text());
+		}
+		const send = window.fetch;
+		let batches = 0;
+		window.fetch = (url, options) => {
+			if (url.startsWith('/dashboard/library?id=') && ++batches > 1) throw new TypeError('Disconnected');
+			return send(url, options);
+		};
+	}`)
+	p.MustElement("#offlineToggle").MustClick()
+	p.MustWait(`() => document.querySelector('#offlineStatus').textContent.includes('Download paused')`)
+	if got := p.MustEval(`async () => (await library.store.summary()).length`).Int(); got != 1 {
+		t.Fatal("expected one completed batch, got", got)
+	}
+	p.MustReload().MustWaitLoad()
+	p.MustWait(`() => document.querySelector('#offlineStatus').textContent.includes('Available offline · 2 entries')`)
+	wait, handle := p.MustHandleDialog()
+	p.MustElement("#offlineToggle").MustClick()
+	wait()
+	handle(true, "")
+	p.MustWait(`() => document.querySelector('#offlineStatus').textContent.includes('Offline copy removed')`)
+	if p.MustEval(`async () => !!localStorage.getItem('kitty-offline') || await caches.has('kitty-device') || (await library.store.summary()).length > 0`).Bool() {
+		t.Fatal("downloaded writing retained after removal")
+	}
+}
+
+func TestOfflineStoragePressureInBrowser(t *testing.T) {
+	p, app, _ := writingBrowser(t)
+	p.MustEval(`async () => {
+		for (const title of ['Old', 'Middle', 'Newest']) {
+			const response = await fetch('/dashboard/entry/' + crypto.randomUUID(), {
+				method: 'POST', headers: {'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content},
+				body: new URLSearchParams({action:'save', version:0, title, type:'post', body:'a'.repeat(32000)})
+			});
+			if (!response.ok) throw new Error(await response.text());
+		}
+	}`)
+	p.MustEvalOnNewDocument(`Object.defineProperty(navigator, 'standalone', {value:true});
+		if (location.pathname === '/dashboard') navigator.storage.estimate = async () => ({quota:1000000, usage:850000});`)
+	p.MustNavigate(app + "/dashboard").MustWaitLoad()
+	p.MustElement("#welcomeEnable").MustClick()
+	p.MustWait(`() => document.querySelector('#offlineStatus').textContent.includes('Recent entries offline')`)
+	p.MustElement("#storageWarning").MustWaitVisible()
+	p.MustNavigate(app + "/dashboard/entry/new")
+	p.MustElement("#paper textarea")
+	if got := p.MustEval(`async () => (await library.store.all()).map(row => row.data.title).join(',')`).Str(); got != "Newest" {
+		t.Fatal("expected only the latest entry, got", got)
+	}
+	p.MustEval(`() => {
+		const send = window.fetch;
+		window.fetch = (url, options) => options?.method === 'POST' ? Promise.reject(new TypeError()) : send(url, options);
+	}`)
+	p.MustElement("#title").MustInput("Unsynced")
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved locally'`)
+	if !p.MustEval(`async () => {
+		const id = crypto.randomUUID();
+		await library.store.addImage({id, file:new Blob(['pending'])});
+		navigator.storage.estimate = async () => ({quota:1000000, usage:990000});
+		await library.sync.pull();
+		const rows = await library.store.all();
+		return rows.length === 1 && rows[0].dirty && rows[0].data.title === 'Unsynced' && !!await library.store.image(id);
+	}`).Bool() {
+		t.Fatal("storage pressure evicted pending work")
+	}
+	// Even a generous estimate can be followed by an actual transaction
+	// rejection. Abort the write containing the oldest entry, not the read.
+	if got := p.MustEval(`async () => {
+		const put = IDBObjectStore.prototype.put;
+		IDBObjectStore.prototype.put = function(row) {
+			if (this.name === 'entries' && row.data.title === 'Old') {
+				Object.defineProperty(this.transaction, 'error', {value:new DOMException('Full', 'QuotaExceededError')});
+				this.transaction.abort();
+				return;
+			}
+			return put.apply(this, arguments);
+		};
+		try {
+			delete navigator.storage.estimate;
+			await library.sync.pull();
+			return (await library.store.all()).map(row => row.data.title).sort().join(',');
+		} finally { IDBObjectStore.prototype.put = put; }
+	}`).Str(); got != "Middle,Newest,Unsynced" {
+		t.Fatal("a failed batch lost earlier saves or skipped the newest entries:", got)
+	}
+	p.MustNavigate(app + "/dashboard/settings#workspace")
+	p.MustElement("#offlineUsage").MustWaitVisible()
+	p.MustWait(`() => document.querySelector('#offlineStatus').textContent.includes('Available offline')`)
+	if !p.MustEval(`async () => (await library.store.all()).length === 4`).Bool() {
+		t.Fatal("did not restore the full library after space became available")
+	}
+	if !p.MustEval(`async () => {
+		const store = library.store;
+		navigator.storage.estimate = async () => ({quota:100000, usage:81000});
+		const photo = new Blob([new Uint8Array(1024)]);
+		await store.cachePhoto('a', photo);
+		await store.cachePhoto('b', photo);
+		await new Promise(requestAnimationFrame);
+		await store.photo('a');
+		await store.cachePhoto('c', photo);
+		return !!await store.photo('a') && !await store.photo('b') && !!await store.photo('c');
+	}`).Bool() {
+		t.Fatal("expected the least recently viewed photo to be evicted first")
+	}
+}
+
+func TestOfflineWritingInBrowser(t *testing.T) {
+	p, app, disconnect := offlineBrowser(t)
+	p.MustSetViewport(390, 844, 1, true)
+	disconnect(true)
+	p.MustNavigate(app + "/dashboard")
+	p.MustElement("#newOffline").MustClick()
+	p.MustElement("#title").MustInput("Train notes")
+	p.MustElement("#paper textarea").MustInput("A rainy morning")
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved locally'`)
+	if _, err := exec.LookPath("magick"); err == nil {
+		p.MustElement("#imageButton").MustClick()
+		p.MustElement("#upload").MustSetFiles("assets/kitty-192.png")
+		p.MustElement("#alt").MustInput("Kitty")
+		p.MustElement("#insertFile").MustClick()
+		p.MustWait(`() => document.querySelector('#body').value.includes('![Kitty](/media/') && document.querySelector('#status').textContent === 'Saved locally'`)
+	}
+	text := p.MustElement("#paper textarea").MustProperty("value").Str()
+	p.MustReload()
+	p.MustWait(`text => document.querySelector('#paper textarea')?.value === text`, text)
+	p.MustNavigate(app + "/dashboard")
+	p.MustElement("#filter").MustInput("rainy")
+	p.MustElementR("#localEntries a", "Train notes").MustClick()
+	p.MustElement("#paper textarea")
+	if !p.MustElement("[data-action=publish]").MustProperty("disabled").Bool() {
+		t.Fatal("offline publishing enabled")
+	}
+	// Lose the first acknowledgement for each kind of write, after the
+	// server has committed it. Retrying must not create another revision.
+	p.MustEval(`() => {
+		const send = window.fetch;
+		const lost = new Set();
+		window.fetch = async (url, options) => {
+			const response = await send(url, options);
+			if (options?.method === 'POST' && response.ok && !lost.has(url)) {
+				lost.add(url);
+				throw new TypeError('Connection lost');
+			}
+			return response;
+		};
+		window.lost = lost;
+	}`)
+	disconnect(false)
+	for i := 1; i <= 2; i++ {
+		p.MustWait(`i => window.lost.size === i && document.querySelector('#status').textContent === 'Saved locally'`, i)
+		p.MustElement("[data-action=save]").MustClick()
+		if !strings.Contains(text, "/media/") {
+			break
+		}
+	}
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+	p.MustElement("#reopenEntry").MustWaitVisible()
+	p.MustReload()
+	p.MustWait(`text => document.querySelector('#paper textarea')?.value === text`, text)
+	if strings.Contains(text, "/media/") {
+		p.MustElement("#imageButton").MustClick()
+		p.MustWait(`() => document.querySelectorAll('.gallery img').length === 1 && document.querySelector('.gallery img').naturalWidth > 0`)
+	}
+	if !p.MustEval(`() => document.querySelector('#writer').dataset.version === '1' && !document.querySelector('meta[data-shell]')`).Bool() {
+		t.Fatal("draft did not reach the server exactly once")
+	}
+	if strings.Contains(text, "/media/") {
+		disconnect(true)
+		p.MustReload()
+		p.MustElement("#paper textarea")
+		p.MustElement("#imageButton").MustClick()
+		p.MustWait(`() => !!document.querySelector('meta[data-shell]') && document.querySelector('.gallery img')?.naturalWidth > 0`)
+	}
+}
+
+func TestOfflineTypingDuringSyncInBrowser(t *testing.T) {
+	p, app, _ := offlineBrowser(t)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	input := p.MustElement("#paper textarea")
+	p.MustEval(`() => {
+		const send = window.fetch;
+		window.fetch = async (url, options) => {
+			const response = await send(url, options);
+			if (options?.method === 'POST') {
+				window.fetch = send;
+				await new Promise(resolve => window.releaseSave = resolve);
+			}
+			return response;
+		};
+	}`)
+	input.MustInput("First line")
+	p.MustElement("[data-action=save]").MustClick()
+	p.MustWait(`() => !!window.releaseSave`)
+	input.MustSelectAllText().MustInput("First line\nStill typing")
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved locally'`)
+	p.MustEval(`() => window.releaseSave()`)
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+	p.MustReload()
+	p.MustWait(`() => document.querySelector('#writer')?.dataset.version === '2' &&
+		document.querySelector('#paper textarea')?.value === 'First line\nStill typing'`)
+}
+
+func TestOfflineBackgroundMergeInBrowser(t *testing.T) {
+	p, app, _ := offlineBrowser(t)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	input := p.MustElement("#paper textarea")
+	input.MustInput("Morning\n\nNight")
+	p.MustElement("[data-action=save]").MustClick()
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+	url := p.MustInfo().URL
+	p.MustEval(`() => Object.defineProperty(navigator, 'onLine', {configurable:true, value:false})`)
+	input.MustSelectAllText().MustInput("Sunrise\n\nNight")
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved locally'`)
+	// Another device changes the last paragraph. A second tab syncs the
+	// local draft while this editor still displays the old last paragraph.
+	p.MustEval(`async () => {
+		const res = await fetch(location.pathname, {
+			method: 'POST', headers: library.sync.headers(),
+			body: new URLSearchParams({action:'save', version:1, type:'post', title:'Notebook', body:'Morning\n\nSunset'})
+		});
+		if (!res.ok) throw new Error(await res.text());
+	}`)
+	desk := p.Browser().MustPage(app + "/dashboard").Timeout(20 * time.Second)
+	desk.MustWait(`() => document.querySelector('.entry[data-body]')?.dataset.body === 'Sunrise\n\nSunset'`)
+	p.MustActivate()
+	input.MustSelectAllText().MustInput("Dawn\n\nNight")
+	p.MustEval(`() => { delete navigator.onLine; window.dispatchEvent(new Event('online')); }`)
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+	p.MustNavigate(url).MustWaitLoad()
+	if got := p.MustElement("#paper textarea").MustProperty("value").Str(); got != "Dawn\n\nSunset" {
+		t.Fatalf("typing after a background merge overwrote the other device's change: %q", got)
+	}
+	// Losing a publish race must not disable autosave for subsequent edits.
+	p.MustEval(`async () => {
+		const version = document.querySelector('#writer').dataset.version;
+		const res = await fetch(location.pathname, {
+			method: 'POST', headers: library.sync.headers(),
+			body: new URLSearchParams({action:'save', version, title:'Remote title', type:'post', body:'Dawn\n\nSunset'})
+		});
+		if (!res.ok) throw new Error(await res.text());
+	}`)
+	p.MustElement("[data-action=publish]").MustClick()
+	p.MustElement("#writerError").MustWaitVisible()
+	p.MustElement("#paper textarea").MustSelectAllText().MustInput("Breakfast\n\nSunset")
+	p.MustElement("[data-action=save]").MustClick()
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved' && document.querySelector('#title').value === 'Remote title'`)
+
+	// Overlapping typing after a background merge should require review,
+	// without rolling back an unrelated title change when accepting the text.
+	p.MustEval(`() => Object.defineProperty(navigator, 'onLine', {configurable:true, value:false})`)
+	input = p.MustElement("#paper textarea")
+	input.MustSelectAllText().MustInput("Lunch\n\nSunset")
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved locally'`)
+	p.MustEval(`async () => {
+		const version = (await library.store.read(document.querySelector('#writer').dataset.id)).version;
+		const res = await fetch(location.pathname, {
+			method: 'POST', headers: library.sync.headers(),
+			body: new URLSearchParams({action:'save', version, title:'New title', type:'post', body:'Breakfast\n\nDusk'})
+		});
+		if (!res.ok) throw new Error(await res.text());
+	}`)
+	desk.MustActivate()
+	desk.MustWait(`() => document.querySelector('.entry[data-body]')?.dataset.body === 'Lunch\n\nDusk'`)
+	p.MustActivate()
+	input.MustSelectAllText().MustInput("Lunch\n\nEvening")
+	p.MustElement("#reviewChanges").MustClick()
+	if got := p.MustElement("#localDetails").MustText(); !strings.Contains(got, "New title") {
+		t.Fatal("review would overwrite the server title:", got)
+	}
+	p.MustElement("#resolveMine").MustClick()
+	p.MustWait(`() => document.querySelector('#status')?.textContent === 'Saved' && document.querySelector('#title').value === 'New title' && document.querySelector('#paper textarea').value === 'Lunch\n\nEvening'`)
+}
+
+func TestOfflineLogoutInBrowser(t *testing.T) {
+	p, app, _ := offlineBrowser(t)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	p.MustElement("#paper textarea")
+	p.MustEval(`() => {
+		const send = window.fetch;
+		window.fetch = (url, options) => options?.method === 'POST' ? Promise.reject(new TypeError()) : send(url, options);
+	}`)
+	p.MustElement("#detailsButton").MustClick()
+	p.MustElementR("#details summary", "Sharing and language").MustClick()
+	p.MustElement(`[name="description"]`).MustInput("A field-only draft")
+	p.MustElement("#details [data-close]").MustClick()
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved locally'`)
+	p.MustElement(".account").MustClick()
+	wait, handle := p.MustHandleDialog()
+	p.MustElement(`form[action="/logout"] button`).MustClick()
+	alert := wait()
+	handle(true, "")
+	if !strings.Contains(alert.Message, "Sync or review") {
+		t.Fatal("expected sign-out to wait for sync:", alert.Message)
+	}
+	p.MustReload()
+	p.MustWait(`() => document.querySelector('#status')?.textContent === 'Saved'`)
+	if got := p.MustElement(`[name="description"]`).MustProperty("value").Str(); got != "A field-only draft" {
+		t.Fatal("lost draft metadata:", got)
+	}
+	site := p.MustElement("#writer").MustAttribute("data-site")
+	p.MustElement(".account").MustClick()
+	p.MustElement(`form[action="/logout"] button`).MustClick()
+	p.MustElement("#username")
+	if !p.MustEval(`async site => {
+		if (localStorage.getItem('kitty-offline') || await caches.has('kitty-device')) return false;
+		return new Promise(resolve => {
+			indexedDB.open('kitty-writing-' + site).onsuccess = e => {
+				e.target.result.transaction('entries').objectStore('entries').count().onsuccess = event => resolve(!event.target.result);
+			};
+		});
+	}`, *site).Bool() {
+		t.Fatal("offline library retained after sign-out")
+	}
+}
+
+func TestOfflineMergeInBrowser(t *testing.T) {
+	p, app, _ := offlineBrowser(t)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	p.MustElement("#title").MustInput("Across devices")
+	p.MustElement("#paper textarea").MustInput("Morning\n\nNight")
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+	url := p.MustInfo().URL
+	other := p.Browser().MustIncognito().MustPage().Timeout(20 * time.Second)
+	other.MustNavigate(app + "/signin")
+	other.MustElement("#username").MustInput("alice")
+	other.MustElement("#password").MustInput("hello-browser")
+	other.MustElement("button[type=submit]").MustClick()
+	other.MustElement(".new-entry")
+	other.MustWaitLoad()
+	other.MustNavigate(url).MustWaitLoad()
+	other.MustElement("#paper textarea").MustWaitVisible()
+	edit := func(local, remote string) {
+		t.Helper()
+		network := proto.NetworkEmulateNetworkConditions{Offline: true, DownloadThroughput: -1, UploadThroughput: -1}
+		if err := network.Call(p); err != nil {
+			t.Fatal(err)
+		}
+		p.MustActivate().MustElement("#paper textarea").MustSelectAllText().MustInput(local)
+		p.MustWait(`() => document.querySelector('#status').textContent === 'Saved locally'`)
+		other.MustActivate().MustElement("#paper textarea").MustSelectAllText().MustInput(remote)
+		other.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+		network.Offline = false
+		if err := network.Call(p); err != nil {
+			t.Fatal(err)
+		}
+		p.MustActivate()
+	}
+	edit("Sunrise\n\nNight", "Morning\n\nSunset")
+	p.MustWait(`() => document.querySelector('#paper textarea').value === 'Sunrise\n\nSunset'`)
+	other.MustReload()
+	other.MustWait(`() => document.querySelector('#paper textarea')?.value === 'Sunrise\n\nSunset'`)
+	edit("Early morning\n\nSunset", "Dawn\n\nSunset")
+	p.MustElement("#reviewChanges").MustClick()
+	if got := p.MustElement("#serverText").MustProperty("value").Str(); got != "Dawn\n\nSunset" {
+		t.Fatal("missing server text in review:", got)
+	}
+	p.MustElement("#localText").MustSelectAllText().MustInput("Edited during review")
+	p.MustElement("#resolveCopy").MustClick()
+	p.MustWait(`() => document.querySelector('#title')?.value === 'Across devices (copy)' && document.querySelector('#status').textContent === 'Saved' && document.querySelector('#paper textarea').value === 'Edited during review'`)
+	other.MustReload()
+	other.MustWait(`() => document.querySelector('#paper textarea')?.value === 'Dawn\n\nSunset'`)
 }
 
 func TestEntryTypesInBrowser(t *testing.T) {
@@ -157,7 +610,7 @@ func TestWorkspaceInBrowser(t *testing.T) {
 	if got := p.MustElement("#workspaceTheme").MustProperty("value").Str(); got != "kitty" {
 		t.Fatalf("unexpected default workspace %q", got)
 	}
-	p.MustNavigate(app + "/dashboard/entry/new")
+	p.MustNavigate(app + "/dashboard/entry/new").MustWaitLoad()
 	lines := strings.Repeat("Another line of the draft.\n", 60)
 	source := lines + "[[Missing]]\n" + lines
 	p.MustElement("#paper textarea").MustInput(source)

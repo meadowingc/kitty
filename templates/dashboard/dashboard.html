@@ -21,6 +21,24 @@
             </details>
         </div>
     </div>
+    <div class="bar device-status">
+        <a id="deviceLink" href="/dashboard/settings#offline-writing">Set up offline writing</a>
+        <output id="offlineStatus" role="status"></output>
+    </div>
+    <dialog id="offlineWelcome" aria-labelledby="welcomeTitle">
+        <div class="dialog-head bar"><h2 id="welcomeTitle">Write anywhere</h2></div>
+        <div class="stack">
+            <p>Keep writing without a connection. Kitty saves changes here and syncs them when you’re back online.</p>
+            <p>Anyone using this device’s browser profile can read the downloaded entries, including private drafts.</p>
+            <output role="status" hidden></output>
+            <div class="bar">
+                <button type="button" class="primary" id="welcomeEnable">Enable offline writing</button>
+                <button type="button" class="quiet" id="welcomeLater">Not now</button>
+            </div>
+            <small>You can change this in Settings → Workspace.</small>
+        </div>
+    </dialog>
+    <div id="pendingEntries" hidden></div>
     {{if $site.BackupError}}<p role="alert"><a href="/dashboard/settings#backups">Backup needs attention</a>: {{$site.BackupError}}</p>{{end}}
     {{if .Data.Entries}}
     <div class="filters bar">

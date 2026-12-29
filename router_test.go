@@ -263,11 +263,19 @@ func TestPermalinkVisibility(t *testing.T) {
 
 func (f *fixture) request(host, path string, form url.Values, status int) *httptest.ResponseRecorder {
 	f.t.Helper()
+	return f.requestForSite(host, path, form, status, "")
+}
+
+func (f *fixture) requestForSite(host, path string, form url.Values, status int, repository string) *httptest.ResponseRecorder {
+	f.t.Helper()
 	method, body := "GET", ""
 	if form != nil {
 		method, body = "POST", form.Encode()
 	}
 	r := httptest.NewRequest(method, "https://"+host+path, strings.NewReader(body))
+	if repository != "" {
+		r.Header.Set("X-Kitty-Site", repository)
+	}
 	if host == f.host {
 		for _, c := range f.cookies {
 			r.AddCookie(c)
@@ -306,6 +314,10 @@ func TestAccountBoundary(t *testing.T) {
 	f.token = ""
 	f.request(f.host, "/signup", url.Values{}, 403)
 	f.signup("alice")
+	phone := &fixture{t: t, router: f.router, host: f.host, cookies: map[string]*http.Cookie{}}
+	phone.request(phone.host, "/signin", nil, 200)
+	phone.request(phone.host, "/signin", url.Values{"username": {"alice"}, "password": {"disposable-password"}}, 303)
+	phone.request(phone.host, "/dashboard", nil, 200)
 	f.request(f.host, "/dashboard/passkeys/password-login?disable=true", url.Values{}, 400)
 	f.request(f.host, "/dashboard/passkeys/register/begin", url.Values{}, 200)
 	cookies := f.cookies
@@ -314,11 +326,62 @@ func TestAccountBoundary(t *testing.T) {
 		f.cookies[k] = v
 	}
 	f.request(f.host, "/logout", url.Values{}, 303)
+	phone.request(phone.host, "/dashboard", nil, 200)
 	f.cookies = cookies
 	f.request(f.host, "/dashboard", nil, 303)
 	f.request(f.host, "/signin", url.Values{"username": {"alice"}, "password": {"disposable-password"}}, 303)
 	f.request(f.host, "/dashboard", nil, 200)
+	token := phone.cookies[string(site.AuthenticatedUserTokenCookieName)].Value
+	if err := database.GetDB().Model(&database.Login{}).Where("digest = ?", database.TokenDigest(token)).Update("expires_at", time.Now().UTC().Add(-time.Hour)).Error; err != nil {
+		t.Fatal(err)
+	}
+	phone.request(phone.host, "/dashboard/library", nil, 303)
+	f.request(f.host, "/dashboard/library", nil, 200)
 	f.signup("bob")
+}
+
+func TestWritingLibrary(t *testing.T) {
+	f := newFixture(t)
+	const path = "/dashboard/library"
+	f.request(f.host, path, nil, 303)
+	f.signup("alice")
+	id := uuid.NewString()
+	save := url.Values{"action": {"save"}, "version": {"0"}, "type": {"post"}, "title": {"Private"}, "body": {"old version"}}
+	f.request(f.host, "/dashboard/entry/"+id, save, 200)
+	trash := "/dashboard/entry/" + uuid.NewString()
+	f.request(f.host, trash, save, 200)
+	f.request(f.host, trash, url.Values{"action": {"trash"}, "version": {"1"}}, 200)
+	save.Set("version", "1")
+	save.Set("body", "latest")
+	f.request(f.host, "/dashboard/entry/"+id, save, 200)
+	index := f.request(f.host, path, nil, 200)
+	if !strings.Contains(index.Body.String(), id) || !strings.Contains(index.Body.String(), `"bytes":`) ||
+		strings.Contains(index.Body.String(), "latest") || strings.Contains(index.Body.String(), strings.TrimPrefix(trash, "/dashboard/entry/")) {
+		t.Fatal("expected a compact index without bodies or trash")
+	}
+	res := f.request(f.host, path+"?id="+id+"&id="+strings.TrimPrefix(trash, "/dashboard/entry/"), nil, 200)
+	var snapshot struct {
+		Site, CSRF string
+		Entries    map[string]struct {
+			Version int
+			Data    map[string]string
+		}
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	entry := snapshot.Entries[id]
+	if snapshot.Site == "" || snapshot.CSRF == "" || len(snapshot.Entries) != 1 || entry.Version != 2 || entry.Data["body"] != "latest" ||
+		strings.Contains(res.Body.String(), "old version") || !strings.Contains(res.Header().Get("Cache-Control"), "no-store") {
+		t.Fatal("expected only the current private working copy, not trash or history")
+	}
+	f.signup("bob")
+	save.Set("version", "0")
+	f.requestForSite(f.host, "/dashboard/entry/"+id, save, 409, snapshot.Site)
+	f.requestForSite(f.host, path+"?id="+id, nil, 409, snapshot.Site)
+	if strings.Contains(f.request(f.host, path, nil, 200).Body.String(), id) {
+		t.Fatal("another account's writing in library")
+	}
 }
 
 func TestIndependentSettingsSections(t *testing.T) {

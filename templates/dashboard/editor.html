@@ -23,6 +23,11 @@
     </div>
     {{end}}
     {{if $e.Scheduled}}<p class="notice">Scheduled for {{$e.Scheduled.Published.Format "2 Jan 2006, 15:04 MST"}}. Later edits are not included.</p>{{end}}
+    <div id="syncNotice" class="notice bar" hidden>
+        <span id="syncMessage"></span>
+        <button type="button" id="reviewChanges" hidden>Review changes</button>
+        <a id="reopenEntry" href="/dashboard" hidden>Reopen online</a>
+    </div>
     <div class="manuscript">
         <textarea id="title" rows="1" name="title" placeholder="Untitled" aria-label="Title" autocomplete="off">{{$r.Title}}</textarea>
         {{range $type,$spec:=.Data.Site.Source.Types}}{{if $spec.Fields}}
@@ -83,6 +88,21 @@
         </div>
     </dialog>
 </form>
+<dialog id="reviewDraft" aria-labelledby="reviewTitle">
+    <div class="bar dialog-head"><h2 id="reviewTitle">Review changes</h2><button type="button" data-close>Later</button></div>
+    <div class="stack">
+        <p id="reviewReason"></p>
+        <div class="versions">
+            <label>On this device<textarea id="localText" rows="10"></textarea><pre id="localDetails"></pre></label>
+            <label>On the server<textarea id="serverText" rows="10" readonly></textarea><pre id="serverDetails"></pre></label>
+        </div>
+        <div class="bar">
+            <button id="resolveMine" class="primary">Save edited draft</button>
+            <button id="resolveCopy">Save as separate draft</button>
+            <button id="resolveServer">Use server version</button>
+        </div>
+    </div>
+</dialog>
 <div id="focusBar" hidden>
     <strong>Kitty</strong>
     <span id="focusInfo" aria-hidden="true"></span>
@@ -118,9 +138,9 @@
         <output id="progress" role="status"></output>
     </div>
     <div class="gallery">
-    {{range .Data.Site.Source.Media}}
+    {{if not .Global.Shell}}{{range .Data.Site.Source.Media}}
     <button type="button" data-image="/media/{{.}}"><img loading="lazy" src="/dashboard/media/{{.}}" width="96" alt="Reuse image"></button>
-    {{end}}
+    {{end}}{{end}}
     </div>
 </dialog>
 {{end}}

@@ -32,6 +32,16 @@ that entry, including earlier names and draft paths. Select one to read it
 and restore it as a new draft. The live copy does not change. **History**
 from Writing shows snapshots for the entire site.
 
+An [offline library](writing.md#writing-offline) is a working copy, not a
+backup. Unsynced changes and queued photos exist only in that browser's
+IndexedDB. If sync stops, reconnect and sign in to the same account in
+the same browser profile. Open Writing and resolve any pending reviews.
+Don't clear site data, uninstall the app or reset the browser while drafts
+are waiting. Storage pressure or temporary browsing can also remove local
+data. After sync, use **Remove offline copy** in Workspace or sign out on
+that device to remove its downloaded writing. Signing out on a different
+device does not remotely erase a copy.
+
 Generate messages from actions; coalesce autosaves, not publish/restore
 boundaries. Commit locally and push asynchronously in order. Report saved,
 committed and pushed separately. Never force a diverged remote or pull edits

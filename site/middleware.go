@@ -6,6 +6,7 @@ import (
 	"kitty/database"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gorilla/csrf"
 )
@@ -39,7 +40,8 @@ func TryPutUserInContextMiddleware(next http.Handler) http.Handler {
 
 		// Validate the token and retrieve the corresponding user
 		var user database.User
-		result := database.ActiveUsers(database.GetDB()).Where(&database.User{SessionToken: cookie.Value}).First(&user)
+		result := database.ActiveUsers(database.GetDB()).Joins("JOIN logins ON logins.user_id = users.id").
+			Where("logins.digest = ? AND logins.expires_at > ?", database.TokenDigest(cookie.Value), time.Now().UTC()).First(&user)
 		if result.Error != nil {
 			// Clear the invalid cookie
 			http.SetCookie(w, &http.Cookie{

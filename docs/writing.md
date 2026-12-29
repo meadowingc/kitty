@@ -33,6 +33,39 @@ work. Offer recovery and comparison, not silent replacement. Local recovery
 is scoped by site and entry and isn't a substitute for server confirmation.
 Preview uses the public renderer privately, not a temporary public URL.
 
+## Writing offline
+
+To launch Kitty like an app, choose **Install Kitty** in **Settings →
+Workspace** if offered, or use **Install app** or **Add to Home Screen** in
+the browser menu. The installed app offers offline writing the first time
+you open Writing. Choose **Enable offline writing** on a trusted device, or
+**Not now**. You can also enable it in Workspace without installing the app.
+
+Open **Writing** to search the downloaded entries or start a draft. Your
+current writing, including private drafts, is kept in this browser profile.
+Anyone with access to the profile can read it. **Available offline** means
+the library fits. If space is tight, Kitty keeps pending changes first and
+downloads recent entries that fit. Reopen Writing online after freeing space
+to fill in older entries. Workspace shows approximate storage use.
+
+Kitty remembers photos you view in the editor and clears the least recently
+viewed copies as space runs low. You can insert a new photo while disconnected;
+Kitty keeps the original separately until it can upload it. External images,
+trash and history aren't downloaded.
+
+**Saved locally** means the browser has a copy, not the server. Leave Kitty
+open after reconnecting, or open it again to sync. Wait for **Saved** before
+switching devices. Reopen the entry online for preview, publishing, scheduling
+and history. Sync only saves drafts; it never publishes your changes.
+
+If two devices edited the same entry, Kitty combines independent changes
+where possible. For overlapping edits, choose **Review changes**. Compare
+both copies and edit the text, keep the server version, or save a separate
+draft. If the entry was trashed elsewhere, you can still keep a new draft.
+See [recovery](recovery.md) before clearing browser data.
+
+## Images
+
 External image links still work, but are outside backups. Local uploads are
 optional. Preserve alt text, transparency and legible screenshots. Orient
 phone photos before stripping metadata, including GPS. Bound encoded bytes,

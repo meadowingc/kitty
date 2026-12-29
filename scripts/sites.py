@@ -38,7 +38,7 @@ def copy_state(source, destination):
         raise ValueError("expected a history directory")
     db = source / "kitty-sites.db"
     with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as original:
-        if original.execute("PRAGMA user_version").fetchone() not in ((1,), (2,)):
+        if original.execute("PRAGMA user_version").fetchone() not in ((1,), (2,), (3,)):
             raise ValueError("not a sites database")
         sites = original.execute("SELECT repository, last_commit FROM sites").fetchall()
         destination.mkdir(mode=0o700)

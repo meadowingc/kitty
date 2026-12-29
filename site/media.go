@@ -122,7 +122,20 @@ func upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := uuid.NewString() + ".webp"
+	if id := r.Header.Get("X-Kitty-Upload"); id != "" {
+		if parsed, err := uuid.Parse(id); err != nil || parsed.String() != id {
+			http.Error(w, "Invalid upload ID", http.StatusBadRequest)
+			return
+		}
+		name = id + ".webp"
+	}
 	err = change(user.ID, func(tx *gorm.DB, s *database.Site) (string, bool, error) {
+		if site := r.Header.Get("X-Kitty-Site"); site != "" && site != s.Repository {
+			return "", false, database.ErrConflict
+		}
+		if slices.Contains(s.Source.Media, name) {
+			return "", false, nil
+		}
 		var used int
 		if err := tx.Model(&database.Media{}).Select("COALESCE(SUM(length(data)),0)").Where("site_id=?", s.ID).Scan(&used).Error; err != nil {
 			return "", false, err
@@ -151,6 +164,7 @@ func privateImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Kitty-Site", s.Repository)
 	w.Header().Set("Content-Type", "image/webp")
 	w.Write(image.Data)
 }

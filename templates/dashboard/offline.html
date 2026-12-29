@@ -1,0 +1,27 @@
+{{define "title"}}Writing{{end}}
+{{define "content"}}
+<section class="desk">
+    <div class="page-head bar">
+        <h1>Your writing</h1>
+        <div class="bar offline-new">
+            <select id="offlineType" aria-label="Entry type">
+                {{range $name, $_ := .Data.Site.Source.Types}}<option value="{{$name}}" {{if eq $name "post"}}selected{{end}}>{{label $name}}</option>{{end}}
+            </select>
+            <a class="button primary" id="newOffline" href="/dashboard/entry/new">{{template "icon" "plus"}}New entry</a>
+        </div>
+    </div>
+    <div class="notice bar" id="libraryNotice" hidden>
+        <span></span>
+        <a id="reopenDashboard" href="/dashboard" hidden>Reopen online</a>
+    </div>
+    <div class="filters bar">
+        <output id="offlineStatus" role="status">Opening your library…</output>
+        <label class="search">{{template "icon" "search"}}<input id="filter" type="search" aria-label="Search entries" placeholder="Search your writing"></label>
+    </div>
+    <div class="entries" id="localEntries"></div>
+    <template id="localRow">
+        <div class="entry">{{template "icon" "page"}}<div><a class="entry-title"></a><div class="meta"></div></div><div class="states"><span class="badge"></span></div></div>
+    </template>
+    <p class="empty-result" id="noEntries" hidden></p>
+</section>
+{{end}}

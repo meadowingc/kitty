@@ -34,6 +34,9 @@ func renderPage(w http.ResponseWriter, r *http.Request, name string, data any, s
 		"CurrentUser": user, "Invite": inviteOnly(), "Admin": user != nil && isAdmin(user.ID),
 		"CSRFToken": csrf.Token(r), "CSRFField": csrf.TemplateField(r),
 	}
+	if r.URL.Path == "/dashboard/offline" || r.URL.Path == "/dashboard/offline/editor" {
+		global["Shell"], global["CSRFToken"], global["CSRFField"] = true, "", ""
+	}
 	if name == "signup" && status != http.StatusForbidden {
 		global["InviteCode"] = r.PostForm.Get("invite")
 	}
@@ -112,6 +115,9 @@ func change(user uint, fn func(*gorm.DB, *database.Site) (string, bool, error)) 
 
 func DashboardRoutes(r chi.Router) {
 	r.Get("/", dashboard)
+	r.Get("/library", library)
+	r.Get("/offline", dashboard)
+	r.Get("/offline/editor", dashboard)
 	r.Get("/admin", administration)
 	r.Post("/admin", administration)
 	r.Get("/entry/{id}", dashboard)
@@ -154,7 +160,18 @@ func dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	data := map[string]any{"Site": s, "Uploads": uploadsEnabled()}
 	name := "dashboard"
-	if id := chi.URLParam(r, "id"); id != "" {
+	if r.URL.Path == "/dashboard/offline" || r.URL.Path == "/dashboard/offline/editor" {
+		w.Header().Set("X-Kitty-Site", s.Repository)
+	}
+	if r.URL.Path == "/dashboard/offline" {
+		RenderTemplate(w, r, "dashboard/offline", data)
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if r.URL.Path == "/dashboard/offline/editor" {
+		id = "new"
+	}
+	if id != "" {
 		name = "editor"
 		e := s.Source.Entries[id]
 		if id == "new" {
@@ -250,6 +267,9 @@ func edit(w http.ResponseWriter, r *http.Request) {
 	var result database.Entry
 	var missing []string
 	err = change(user.ID, func(tx *gorm.DB, s *database.Site) (string, bool, error) {
+		if site := r.Header.Get("X-Kitty-Site"); site != "" && site != s.Repository {
+			return "", false, database.ErrConflict
+		}
 		e := s.Source.Entries[id]
 		if e != nil && e.Version != version {
 			return "", false, database.ErrConflict
@@ -431,6 +451,9 @@ func settings(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if err := tx.Delete(s).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("user_id = ?", s.UserID).Delete(&database.Login{}).Error; err != nil {
 				return err
 			}
 			return tx.Unscoped().Delete(&database.User{}, s.UserID).Error

@@ -22,7 +22,13 @@
     <link rel="icon" href="/assets/kitty.svg">
     <link rel="stylesheet" href="/assets/css/main.css">
     <link rel="stylesheet" href="/assets/css/studio.css">
+    {{if .Global.CurrentUser}}
+    <meta name="kitty-site" content="{{if .Global.Dashboard}}{{with .Data.Site}}{{.Repository}}{{end}}{{end}}" {{if .Global.Shell}}data-shell{{end}}>
+    {{end}}
     {{if .Global.Dashboard}}
+    <meta name="theme-color" content="#302d44">
+    <link rel="manifest" href="/assets/kitty.webmanifest">
+    <link rel="apple-touch-icon" href="/assets/kitty-192.png">
     <link rel="stylesheet" href="/assets/css/workspace.css">
     <script src="/assets/js/workspace.js"></script>
     {{end}}
@@ -31,16 +37,20 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="masthead">
   <div class="wrap bar">
-    <a class="brand" href="/"><img src="/assets/kitty.svg" alt="" width="40" height="40">Kitty</a>
+    <a class="brand" href="{{if .Global.Shell}}/dashboard{{else}}/{{end}}"><img src="/assets/kitty.svg" alt="" width="40" height="40">Kitty</a>
     {{if .Global.CurrentUser}}
     <nav class="primary bar" aria-label="Workspace">
         <a href="/dashboard" {{if or (eq .Global.Page "dashboard/dashboard") (eq .Global.Page "dashboard/editor")}}aria-current="page"{{end}}>{{template "icon" "pen"}}Writing</a>
+        {{if .Global.Shell}}
+        <span class="badge" id="connection">On this device</span>
+        {{else}}
         {{if and (eq .Global.Page "dashboard/editor") .Data.Entry.Version}}
         <a href="/dashboard/history?entry={{.Data.Current.ID}}" id="entryHistory">{{template "icon" "time"}}Entry history</a>
         {{else}}
         <a href="/dashboard/history" {{if eq .Global.Page "dashboard/history"}}aria-current="page"{{end}}>{{template "icon" "time"}}History</a>
         {{end}}
         <a href="/dashboard/settings" {{if eq .Global.Page "dashboard/settings"}}aria-current="page"{{end}}>{{template "icon" "settings"}}Settings</a>
+        {{end}}
     </nav>
     {{if .Global.Dashboard}}
     <select id="workspaceTheme" aria-label="Workspace theme" title="Workspace theme">
@@ -53,21 +63,30 @@
     <button class="account quiet" popovertarget="account" aria-label="Account: {{.Global.CurrentUser.Username}}"><span>@{{.Global.CurrentUser.Username}}</span>{{template "icon" "down"}}</button>
     <div id="account" popover>
         <strong>@{{.Global.CurrentUser.Username}}</strong>
+        {{if .Global.Shell}}<a href="/dashboard">Return to writing</a>{{else}}
         <a href="/dashboard/settings#account-settings">Account settings</a>
         {{if .Global.Admin}}<a href="/dashboard/admin">Instance admin</a>{{end}}
         <form action="/logout" method="post">{{.Global.CSRFField}}<button class="quiet">Sign out</button></form>
+        {{end}}
     </div>
     {{else}}
     <nav class="bar" aria-label="Account"><a href="/signin">Sign in</a><a class="button" href="/signup">Create account</a></nav>
     {{end}}
   </div>
 </header>
-<main class="wrap" id="main">{{template "content" .}}</main>
+<main class="wrap" id="main">
+    {{if .Global.Dashboard}}<p id="storageWarning" role="alert" hidden>Device storage is low. Reconnect to sync your work and free up space before adding more photos.</p>{{end}}
+    {{template "content" .}}
+</main>
 <footer class="wrap bar">
     <span>Kitty <span aria-hidden="true">·</span> Independent publishing</span>
     <a href="/terms-and-conditions">Privacy and terms</a>
     <a href="https://codeberg.org/meadowingc/kitty">Source {{template "icon" "out"}}</a>
 </footer>
+{{if .Global.CurrentUser}}
+<script src="/assets/js/sync.js"></script>
+<script src="/assets/js/library.js"></script>
+{{end}}
 {{block "scripts" .}}{{end}}
 </body>
 </html>
