@@ -26,11 +26,15 @@ func RenderTemplate(w http.ResponseWriter, r *http.Request, name string, data an
 }
 
 func renderPage(w http.ResponseWriter, r *http.Request, name string, data any, status int, message string) {
+	user := getSignedInUserOrNil(r)
 	global := map[string]any{
 		"Page": name, "Error": message, "Username": r.PostForm.Get("username"),
 		"Prefix": sitePrefix(), "Suffix": suffix(), "MaxHandleLength": maxHandleLength(),
-		"CurrentUser": getSignedInUserOrNil(r), "Invite": os.Getenv("KITTY_INVITE") != "",
+		"CurrentUser": user, "Invite": inviteOnly(), "Admin": user != nil && isAdmin(user.ID),
 		"CSRFToken": csrf.Token(r), "CSRFField": csrf.TemplateField(r),
+	}
+	if name == "signup" && status != http.StatusForbidden {
+		global["InviteCode"] = r.PostForm.Get("invite")
 	}
 	t, err := template.New("layout.html").Funcs(template.FuncMap{"join": strings.Join, "origin": Origin, "short": shortOrigin, "contains": slices.Contains[[]string, string]}).ParseFiles("templates/layout.html", "templates/"+name+".html")
 	var b bytes.Buffer
@@ -55,7 +59,7 @@ type recent struct {
 func discovery() []recent {
 	var sites []database.Site
 	var posts []recent
-	if err := database.GetDB().Find(&sites).Error; err != nil {
+	if err := database.ActiveSites(database.GetDB()).Find(&sites).Error; err != nil {
 		return nil
 	}
 	for _, s := range sites {
@@ -74,7 +78,7 @@ func Home(w http.ResponseWriter, r *http.Request) { RenderTemplate(w, r, "home",
 func change(user uint, fn func(*gorm.DB, *database.Site) (string, bool, error)) error {
 	return database.GetDB().Transaction(func(tx *gorm.DB) error {
 		var s database.Site
-		if err := tx.Where("user_id=?", user).First(&s).Error; err != nil {
+		if err := database.ActiveSites(tx).Where("user_id=?", user).First(&s).Error; err != nil {
 			return err
 		}
 		message, publish, err := fn(tx, &s)
@@ -104,6 +108,8 @@ func change(user uint, fn func(*gorm.DB, *database.Site) (string, bool, error)) 
 
 func DashboardRoutes(r chi.Router) {
 	r.Get("/", dashboard)
+	r.Get("/admin", administration)
+	r.Post("/admin", administration)
 	r.Get("/entry/{id}", dashboard)
 	r.Post("/entry/{id}", edit)
 	r.Get("/preview/{id}", preview)
@@ -115,6 +121,7 @@ func DashboardRoutes(r chi.Router) {
 	r.Post("/snippets", settings)
 	r.Post("/domain", settings)
 	r.Post("/backup", settings)
+	r.Post("/backup/key", mirrorKey)
 	r.Post("/delete-account", settings)
 	r.Post("/media", upload)
 	r.Get("/media/{name}", privateImage)

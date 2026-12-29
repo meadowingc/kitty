@@ -115,6 +115,7 @@
 {{define "scripts"}}
 <script>const wikiTargets = {{.Data.Wiki}}, missingLinks = {{.Data.Unresolved}};</script>
 <script src="/assets/js/overtype.min.js"></script>
+{{if .Data.Site.Source.Lua}}<script src="/assets/js/lua.js"></script>{{end}}
 <script src="/assets/js/formatting.js"></script>
 <script src="/assets/js/editor.js"></script>
 {{end}}

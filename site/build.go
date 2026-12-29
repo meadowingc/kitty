@@ -399,7 +399,7 @@ func sortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys
 // Called inside the same transaction as the live revision change.
 func activate(tx *gorm.DB, s *database.Site) error {
 	var sites []database.Site
-	if err := tx.Order("id").Find(&sites).Error; err != nil {
+	if err := database.ActiveSites(tx).Order("id").Find(&sites).Error; err != nil {
 		return err
 	}
 	refs, previous := references{}, references{}

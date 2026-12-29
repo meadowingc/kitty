@@ -42,6 +42,7 @@
     <div id="account" popover>
         <strong>@{{.Global.CurrentUser.Username}}</strong>
         <a href="/dashboard/settings#account-settings">Account settings</a>
+        {{if .Global.Admin}}<a href="/dashboard/admin">Instance admin</a>{{end}}
         <form action="/logout" method="post">{{.Global.CSRFField}}<button class="quiet">Sign out</button></form>
     </div>
     {{else}}

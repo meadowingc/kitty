@@ -1,10 +1,40 @@
 package database
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
+
+func TestInvitationExpiryAndLimit(t *testing.T) {
+	t.Setenv("KITTY_DB_PATH", filepath.Join(t.TempDir(), "sites.db"))
+	t.Setenv("KITTY_REQUIRE_DATABASE", "false")
+	t.Cleanup(CloseDB)
+	code, err := CreateInvitation(1, 2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"first", "second"} {
+		if err := RegisterInvited(&User{Username: name, SessionToken: name}, code); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !errors.Is(RegisterInvited(&User{Username: "third"}, code), ErrInvitation) {
+		t.Fatal("exceeded invitation limit")
+	}
+	code, err = CreateInvitation(1, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := GetDB().Model(&Invitation{}).Where("digest=?", inviteDigest(code)).Update("expires_at", time.Now().UTC().Add(-time.Minute)).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(RegisterInvited(&User{Username: "expired"}, code), ErrInvitation) {
+		t.Fatal("used expired invitation")
+	}
+}
 
 func TestRequiredDatabaseDoesNotCreateState(t *testing.T) {
 	for _, name := range []string{"absent.db", "absent/kitty.db", "absent.db?mode=rwc"} {
@@ -24,6 +54,32 @@ func TestRequiredDatabaseDoesNotCreateState(t *testing.T) {
 	}
 	if _, err := openDatabase(path, true); err == nil {
 		t.Fatal("required empty database accepted")
+	}
+}
+
+func TestUpgradeSitesDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sites.db")
+	db, err := openDatabase(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&User{Username: "existing"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("DROP TABLE redemptions; DROP TABLE invitations; DROP TABLE suspensions; PRAGMA user_version=1").Error; err != nil {
+		t.Fatal(err)
+	}
+	conn, _ := db.DB()
+	conn.Close()
+	db, err = openDatabase(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, _ = db.DB()
+	defer conn.Close()
+	var user User
+	if err := ActiveUsers(db).First(&user).Error; err != nil || user.Username != "existing" || !db.Migrator().HasTable(&Redemption{}) {
+		t.Fatal("upgrade failed", err)
 	}
 }
 

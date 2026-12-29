@@ -158,7 +158,7 @@ func handleGeminiConn(conn net.Conn) {
 		}
 		name += "index.gmi"
 	}
-	if err := database.GetDB().Joins("JOIN sites ON sites.id=files.site_id").Where("sites.handle=? AND files.name=?", handle, name).First(&file).Error; err != nil {
+	if err := database.ActiveSites(database.GetDB()).Joins("JOIN sites ON sites.id=files.site_id").Where("sites.handle=? AND files.name=?", handle, name).First(&file).Error; err != nil {
 		writeGemError(conn, "51", "Not Found")
 		return
 	}

@@ -24,6 +24,8 @@ def package(destination):
     for directory in ("assets", "templates"):
         shutil.copytree(root / directory, destination / directory)
     for name in ("deploy/kitty-sites.service", "deploy/Caddyfile.sites.example",
+                 "deploy/kitty-domains.service", "deploy/kitty-domains.timer",
+                 "deploy/Caddyfile.shared.example", "scripts/kitty_domains.py",
                  "docs/running-sites.md", "LICENSE", ".env.example"):
         shutil.copy2(root / name, destination)
 
@@ -36,7 +38,7 @@ def copy_state(source, destination):
         raise ValueError("expected a history directory")
     db = source / "kitty-sites.db"
     with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as original:
-        if original.execute("PRAGMA user_version").fetchone() != (1,):
+        if original.execute("PRAGMA user_version").fetchone() not in ((1,), (2,)):
             raise ValueError("not a sites database")
         sites = original.execute("SELECT repository, last_commit FROM sites").fetchall()
         destination.mkdir(mode=0o700)

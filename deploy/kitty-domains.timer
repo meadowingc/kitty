@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh verified Kitty hostnames
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=20s
+AccuracySec=3s
+
+[Install]
+WantedBy=timers.target

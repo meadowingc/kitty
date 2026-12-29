@@ -1,0 +1,16 @@
+# Merge this option into the existing global block. Keep layer4 and other apps.
+{
+	on_demand_tls {
+		ask http://127.0.0.1:6836/internal/allow-domain
+	}
+}
+
+# Add these at the top level. Only the generated, exact names import the snippet.
+(kitty_custom) {
+	tls {
+		on_demand
+	}
+	respond /internal/* 404
+	reverse_proxy 127.0.0.1:6836
+}
+import /var/lib/kitty-domains/*.caddy

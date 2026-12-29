@@ -138,7 +138,16 @@ func NewSource(handle string) Source {
 }
 
 func Register(user *User) error {
+	return register(user, "")
+}
+
+func register(user *User, digest string) error {
 	return GetDB().Transaction(func(tx *gorm.DB) error {
+		if digest != "" {
+			if err := redeem(tx, digest, user.Username); err != nil {
+				return err
+			}
+		}
 		if err := tx.Create(user).Error; err != nil {
 			return err
 		}

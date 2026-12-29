@@ -1,0 +1,19 @@
+[Unit]
+Description=Sync verified Kitty domains to the shared Caddy proxy
+After=caddy.service kitty-sites.service
+Requisite=caddy.service kitty-sites.service
+
+[Service]
+Type=oneshot
+User=caddy
+Group=caddy
+Environment=KITTY_PROXY_PORT=6836
+Environment=KITTY_RESERVED_SUFFIXES=meadow.cafe
+StateDirectory=kitty-domains
+StateDirectoryMode=0750
+UMask=0027
+ExecStart=/usr/bin/python3 -I /opt/kitty-sites/current/kitty_domains.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict

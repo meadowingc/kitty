@@ -46,6 +46,7 @@ func run(ctx context.Context) error {
 	router := http.NewServeMux()
 	router.Handle("/healthz", healthHandler(db))
 	router.HandleFunc("/internal/allow-domain", site.AllowDomain)
+	router.HandleFunc("/internal/domains", site.ApprovedDomains)
 	router.Handle("/", initRouter())
 	addr := os.Getenv("KITTY_HTTP_ADDR")
 	if addr == "" {

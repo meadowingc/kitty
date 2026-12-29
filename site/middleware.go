@@ -39,7 +39,7 @@ func TryPutUserInContextMiddleware(next http.Handler) http.Handler {
 
 		// Validate the token and retrieve the corresponding user
 		var user database.User
-		result := database.GetDB().Where(&database.User{SessionToken: cookie.Value}).First(&user)
+		result := database.ActiveUsers(database.GetDB()).Where(&database.User{SessionToken: cookie.Value}).First(&user)
 		if result.Error != nil {
 			// Clear the invalid cookie
 			http.SetCookie(w, &http.Cookie{

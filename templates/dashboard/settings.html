@@ -95,13 +95,13 @@ All posts: &lt;%= archive() %&gt;
     </details>
     {{range $name,$code := $s.Source.Snippets}}
     <details><summary>{{$name}}</summary>
-        <label>Lua function body<textarea name="snippet_{{$name}}" rows="5" spellcheck="false">{{$code}}</textarea></label>
+        <label>Lua function body<textarea data-lua-code name="snippet_{{$name}}" rows="5" spellcheck="false">{{$code}}</textarea></label>
         <label><input name="remove_{{$name}}" type="checkbox"> Remove {{$name}}</label>
     </details>
     {{end}}
     <details><summary>New snippet</summary>
         <label>Name<input name="name" pattern="[a-z][a-z0-9_]{0,39}" placeholder="greeting"></label>
-        <label>Lua function body<textarea name="code" rows="4" spellcheck="false" placeholder='return "Hello, " .. (args.name or "reader")'></textarea></label>
+        <label>Lua function body<textarea data-lua-code name="code" rows="4" spellcheck="false" placeholder='return "Hello, " .. (args.name or "reader")'></textarea></label>
         <small>Call it with <code>&lt;%= snippets.greeting{name="Kitty"} %&gt;</code>. Snippets can call each other.</small>
     </details>
     <details><summary>Public JavaScript</summary>
@@ -123,15 +123,17 @@ All posts: &lt;%= archive() %&gt;
     {{.Global.CSRFField}}
     {{if $s.Domain}}
     <p>{{$s.Domain}} · {{if $s.Verified}}Live{{else}}Pending{{end}}</p>
-    <p>Point A/AAAA records to {{.Data.DomainIPs}}. Keep this DNS TXT record in place:</p>
+    <p>Point your domain directly to the server (DNS only, no proxy). Use an A record for IPv4 or AAAA for IPv6: <code>{{.Data.DomainIPs}}</code>. Remove any other addresses.</p>
+    <p>Keep this TXT record in place to prove ownership:</p>
     <code>_kitty.{{$s.Domain}} = {{$s.Challenge}}</code>
     <button name="action" value="verify">Check DNS</button>
     {{if and $s.Approved (not $s.Verified)}}
+    <p>DNS verified. Allow a moment for the proxy to update. The next step requests a certificate and checks the site before redirecting your Kitty address.</p>
     <button name="action" value="activate">Verify HTTPS and make canonical</button>
     {{end}}
     <button name="action" value="disconnect">Remove domain</button>
     {{else}}
-    <label>Custom domain <input name="domain" placeholder="blog.example.com" required></label>
+    <label>Custom domain <input name="domain" placeholder="blog.example.com" autocapitalize="none" spellcheck="false" required></label>
     <button name="action" value="connect">Get DNS instructions</button>
     {{end}}
 </form>
@@ -150,18 +152,31 @@ All posts: &lt;%= archive() %&gt;
 {{if $s.BackupError}}<p role="alert">{{$s.BackupError}}</p>{{end}}
 {{if or .Data.GitHosts $s.Remote}}
 <details {{if $s.Remote}}open{{end}}><summary>Remote Git backup</summary>
-<form class="stack" method="post" action="/dashboard/backup">
+<form class="stack" method="post" action="/dashboard/backup" id="mirror">
     {{.Global.CSRFField}}
-    <label>One-way Git backup to main <input name="remote" value="{{$s.Remote}}" placeholder="git@host:owner/repo.git"></label>
-    <small>Allowed hosts: {{.Data.GitHosts}}. Ask the operator to provision a deploy key for site {{$s.Repository}}. A dedicated private repository is recommended. Clear the address to disconnect; this will not delete any remote copies.</small>
+    <p>Start with an empty, private repository. Kitty pushes to <code>main</code> and never pulls or overwrites a diverged history.</p>
+    <label>Repository SSH URL<input name="remote" required value="{{$s.Remote}}" placeholder="git@github.com:owner/repo.git" spellcheck="false" autocapitalize="none"></label>
+    <small>Allowed hosts: {{.Data.GitHosts}}</small>
+    <button type="button" id="getKey">Show site deploy key</button>
+    <div id="keyStep" class="stack" hidden>
+        <label>Public key<textarea rows="5" id="deployKey" readonly spellcheck="false"></textarea></label>
+        <button type="button" id="copyKey">Copy public key</button>
+        <p>In the repository’s Settings → Deploy keys, add this public key and allow write access. Only use it for this site. The private key stays on this server.</p>
+    </div>
     <label><input type="checkbox" name="ack"> I understand this includes drafts, trash, media and deleted content in history. A public repository exposes them to everyone.</label>
-    <button>Save and retry backup</button>
+    <button class="primary">Test connection &amp; {{if $s.Remote}}retry{{else}}enable{{end}} backup</button>
+    {{if $s.Remote}}
+    <small>Disconnecting stops future backups. Remove the key at the provider too. Existing copies are not deleted.</small>
+    <button name="action" value="disconnect" formnovalidate>Disconnect</button>
+    {{end}}
+    <output aria-live="polite"></output>
 </form>
 </details>
 {{else}}<p>Remote backups aren’t enabled on this server. Download your source ZIP to keep an independent copy.</p>{{end}}
 </section>
 <section id="account-settings">
 <h2>Account</h2>
+{{if .Global.Admin}}<a href="/dashboard/admin">Manage invitations and accounts</a>{{end}}
 <label>Dashboard appearance
   <select id="mode">
     <option value="auto">Auto (follow device)</option><option value="light">Light</option><option value="dark">Dark</option>
@@ -193,7 +208,36 @@ All posts: &lt;%= archive() %&gt;
 {{end}}
 {{define "scripts"}}
 <script src="/assets/js/passkeys.js"></script>
+<script src="/assets/js/lua.js"></script>
 <script>
+  const mirror = document.querySelector('#mirror');
+  if (mirror) {
+    const getKey = document.querySelector('#getKey');
+    const key = document.querySelector('#deployKey');
+    const output = mirror.querySelector('output');
+    getKey.onclick = async () => {
+      if (!mirror.elements.remote.reportValidity()) return;
+      getKey.disabled = true;
+      mirror.closest('section').querySelector('.notice')?.remove();
+      output.textContent = 'Preparing key…';
+      try {
+        const response = await fetch('/dashboard/backup/key', {method:'POST',body:new URLSearchParams(new FormData(mirror))});
+        if (!response.ok) throw new Error(await response.text());
+        key.value = (await response.json()).key;
+        document.querySelector('#keyStep').hidden = false;
+        getKey.hidden = true;
+        output.textContent = '';
+      } catch (err) {
+        output.textContent = err.message;
+        getKey.disabled = false;
+      }
+    };
+    document.querySelector('#copyKey').onclick = async event => {
+      const button = event.currentTarget;
+      try { await navigator.clipboard.writeText(key.value); button.textContent = 'Copied'; }
+      catch { key.select(); button.textContent = 'Select and copy the public key'; }
+    };
+  }
   const modePicker = document.querySelector('#mode');
   modePicker.value = document.documentElement.dataset.mode;
   modePicker.onchange = () => {
@@ -219,16 +263,18 @@ All posts: &lt;%= archive() %&gt;
       if (event.submitter?.formTarget === '_blank') return;
       event.preventDefault();
       const button = event.submitter;
+      const section = form.closest('section');
+      section.querySelector('.notice')?.remove();
       const body = new URLSearchParams(new FormData(form, button));
       const result = form.querySelector('output') || form.appendChild(document.createElement('output'));
-      result.textContent = 'Saving…';
+      result.removeAttribute('role');
+      result.textContent = form === mirror && button?.value !== 'disconnect' ? 'Testing repository access…' : 'Saving…';
       if (button) button.disabled = true;
       try {
-        const response = await fetch(form.action, {method:'POST', body});
+        const response = await fetch(form.getAttribute('action'), {method:'POST', body});
         if (!response.ok) throw new Error(await response.text());
         if (new URL(response.url).pathname !== '/dashboard/settings') throw new Error('Sign in again to save changes.');
-        const section = form.closest('section').id;
-        location.replace('/dashboard/settings?saved=' + section + '#' + section);
+        location.replace('/dashboard/settings?saved=' + section.id + '#' + section.id);
       } catch (err) {
         result.setAttribute('role', 'alert');
         result.textContent = err.message;

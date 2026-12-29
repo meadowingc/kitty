@@ -10,8 +10,11 @@ Auto/Light/Dark preference is under **Account**, per browser and account.
 ## Snippets
 
 Enable Lua under **Settings → Snippets** and publish the settings. A
-**Snippet** button then appears in the editor. Plain Markdown needs no
-setup. For example, put this on a page and choose it as your homepage:
+**Snippet** button then appears in the editor. Embedded Lua and its
+delimiters are highlighted as you type, as are function bodies in Settings.
+The colors follow the dashboard mode and never change the saved Markdown.
+Plain Markdown needs no setup. For example, put this on a page and choose it
+as your homepage:
 
 ```markdown
 I've written <%= site.post_count %> posts.

@@ -1,6 +1,7 @@
 package site
 
 import (
+	"errors"
 	"kitty/constants"
 	"kitty/database"
 	"net/http"
@@ -26,7 +27,7 @@ func UserSignIn(w http.ResponseWriter, r *http.Request) {
 		password := r.FormValue("password")
 
 		var admin database.User
-		result := database.GetDB().Where("username = ?", username).First(&admin)
+		result := database.ActiveUsers(database.GetDB()).Where("username = ?", username).First(&admin)
 		if result.Error != nil {
 			renderPage(w, r, "signin", nil, http.StatusUnauthorized, "Check your username and password and try again.")
 			return
@@ -50,7 +51,7 @@ func UserSignIn(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if res := database.GetDB().Model(&admin).Where("password_login_disabled = ?", false).Update("session_token", token); res.Error != nil || res.RowsAffected != 1 {
+		if res := database.ActiveUsers(database.GetDB()).Model(&admin).Where("password_login_disabled = ?", false).Update("session_token", token); res.Error != nil || res.RowsAffected != 1 {
 			http.Error(w, "Error signing in", http.StatusInternalServerError)
 			return
 		}
@@ -91,7 +92,8 @@ func UserSignUp(w http.ResponseWriter, r *http.Request) {
 			renderPage(w, r, "signup", nil, http.StatusBadRequest, "Enter a password no longer than 72 bytes.")
 			return
 		}
-		if invite := os.Getenv("KITTY_INVITE"); invite != "" && r.FormValue("invite") != invite {
+		code := strings.TrimSpace(r.PostFormValue("invite"))
+		if inviteOnly() && code == "" {
 			renderPage(w, r, "signup", nil, http.StatusForbidden, "Check your invitation code and try again.")
 			return
 		}
@@ -111,7 +113,16 @@ func UserSignUp(w http.ResponseWriter, r *http.Request) {
 
 		newAdmin := database.User{Username: username, PasswordHash: passwordHash, SessionToken: token}
 
-		if err := database.Register(&newAdmin); err != nil {
+		if inviteOnly() && code != os.Getenv("KITTY_INVITE") {
+			err = database.RegisterInvited(&newAdmin, code)
+		} else {
+			err = database.Register(&newAdmin)
+		}
+		if errors.Is(err, database.ErrInvitation) {
+			renderPage(w, r, "signup", nil, http.StatusForbidden, "That invitation is invalid, expired or already used.")
+			return
+		}
+		if err != nil {
 			renderPage(w, r, "signup", nil, http.StatusConflict, "Could not create this site. Try a different username.")
 			return
 		}

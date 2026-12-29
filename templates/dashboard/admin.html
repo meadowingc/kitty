@@ -1,0 +1,102 @@
+{{define "title"}}Instance admin{{end}}
+{{define "content"}}
+<div class="desk">
+    <div class="page-head"><h1>Instance admin</h1></div>
+    <div class="settings">
+        <nav aria-label="Instance admin">
+            <a href="#invitations">{{template "icon" "key"}}Invitations</a>
+            <a href="#accounts">{{template "icon" "world"}}Accounts</a>
+        </nav>
+        <div>
+            <section id="invitations">
+                <h2>Invitations</h2>
+                {{if .Global.Invite}}
+                {{if .Data.Shared}}<p>The server’s shared invitation code is also active.</p>{{end}}
+                <form id="newInvite" method="post" class="stack">
+                    {{.Global.CSRFField}}
+                    <input type="hidden" name="action" value="invite">
+                    <div class="bar">
+                        <label>Uses<input name="uses" type="number" min="1" max="100" value="1" required></label>
+                        <label>Days until expiry (0 for never)<input name="days" type="number" min="0" max="365" value="7" required></label>
+                    </div>
+                    <button class="primary">Create invitation</button>
+                    <output role="alert" hidden></output>
+                </form>
+                <div id="newCode" class="stack" hidden>
+                    <p role="status" class="notice">Share the link or code privately. They’re only shown once.</p>
+                    <label>Signup link<input id="inviteLink" readonly></label>
+                    <label>Invitation code<input id="inviteCode" readonly></label>
+                    <div class="bar"><button type="button" id="copyInvite">Copy link</button><a href="/dashboard/admin">Done</a></div>
+                </div>
+                {{else}}<p>Registration is open. Enable invite-only registration on the server to create invitations.</p>{{end}}
+                <h3>Invitation history</h3>
+                <div id="inviteHistory">
+                {{range .Data.Invites}}
+                <div class="admin-row bar">
+                    <div>
+                        <strong>#{{.ID}} · {{.Status}}</strong> · {{.Uses}} of {{.MaxUses}} used
+                        <p>Created {{.CreatedAt.UTC.Format "2 Jan 2006"}} · {{if .ExpiresAt}}Expiry: {{.ExpiresAt.UTC.Format "2 Jan 2006, 15:04 UTC"}}{{else}}No expiry{{end}}</p>
+                        {{range .Redemptions}}<small>@{{.Username}} · {{.CreatedAt.UTC.Format "2 Jan 2006, 15:04 UTC"}}</small><br>{{end}}
+                    </div>
+                    {{if eq .Status "Active"}}
+                    <form method="post">{{$.Global.CSRFField}}<input type="hidden" name="id" value="{{.ID}}"><button class="danger" name="action" value="revoke">Revoke</button></form>
+                    {{end}}
+                </div>
+                {{else}}<p>No invitations yet.</p>{{end}}
+                </div>
+            </section>
+            <section id="accounts">
+                <h2>Accounts ({{len .Data.Accounts}})</h2>
+                <p>Storage includes source, optimized images and published files, not Git history. Suspension signs the writer out, hides their site and pauses publishing and backups. No files are deleted.</p>
+                {{range .Data.Accounts}}
+                <div class="admin-row bar">
+                    <div><strong>@{{.Username}}</strong> {{if .Admin}}· Admin{{else if .Suspended}}· Suspended{{end}}<p>{{.StorageKiB}} KiB</p></div>
+                    {{if not .Admin}}
+                    <form method="post" action="/dashboard/admin#accounts">
+                        {{$.Global.CSRFField}}<input type="hidden" name="id" value="{{.ID}}">
+                        {{if .Suspended}}<button name="action" value="resume">Reactivate</button>
+                        {{else}}<button class="danger" name="action" value="suspend" onclick="return confirm('Sign this writer out and hide their site?')">Suspend</button>{{end}}
+                    </form>
+                    {{end}}
+                </div>
+                {{end}}
+            </section>
+        </div>
+    </div>
+</div>
+{{end}}
+{{define "scripts"}}
+<script>
+const inviteForm = document.querySelector('#newInvite');
+if (inviteForm) inviteForm.onsubmit = async event => {
+    event.preventDefault();
+    const button = inviteForm.querySelector('button');
+    button.disabled = true;
+    try {
+        const response = await fetch('/dashboard/admin', {method:'POST', body:new URLSearchParams(new FormData(inviteForm))});
+        if (response.status !== 201) throw new Error();
+        const invite = await response.json();
+        const link = document.querySelector('#inviteLink');
+        link.value = invite.link;
+        document.querySelector('#inviteCode').value = invite.code;
+        inviteForm.hidden = true;
+        document.querySelector('#newCode').hidden = false;
+        document.querySelector('#copyInvite').onclick = async e => {
+            const copy = e.currentTarget;
+            try { await navigator.clipboard.writeText(link.value); copy.textContent = 'Copied'; }
+            catch { link.select(); copy.textContent = 'Select and copy the link'; }
+        };
+        const history = document.querySelector('#inviteHistory');
+        history.textContent = 'Reload to see the latest invitations.';
+        const page = await fetch('/dashboard/admin');
+        const latest = new DOMParser().parseFromString(await page.text(),'text/html').querySelector('#inviteHistory');
+        if (latest) history.replaceWith(latest);
+    } catch {
+        const error = inviteForm.querySelector('output');
+        error.textContent = 'Could not create an invitation. Reload and try again.';
+        error.hidden = false;
+        button.disabled = false;
+    }
+};
+</script>
+{{end}}

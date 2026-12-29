@@ -145,7 +145,28 @@ input::file-selector-button { background: var(--wash); color: var(--accent); pad
 .settings section { display: flex; flex-direction: column; gap: 1.15rem; scroll-margin-top: 1.5rem }
 .settings h2 { border-bottom: 1px solid var(--line); padding-bottom: 1rem }
 .settings h3 { margin-top: .6rem }
+.admin-row { justify-content: space-between; border-top: 1px solid var(--line); padding-block: 1rem }
+.admin-row p { font-size: .92rem }
+#newInvite .bar label { flex: 1 1 10rem }
+#newCode input { font: .9rem/1.6 var(--mono) }
 .settings textarea:not([name=header]) { font: .94rem/1.6 var(--mono) }
+.lua-editor { display: block; position: relative; margin-top: .4rem; background: var(--panel); border-radius: .55rem }
+.lua-editor > span, .lua-editor textarea { font: .94rem/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: break-word; tab-size: 4 }
+.lua-editor > span { position: absolute; inset: 1px; max-width: calc(100% - 2px); overflow: hidden; padding: .65rem .8rem; pointer-events: none }
+.lua-editor textarea { position: relative; margin: 0; background: transparent; color: transparent; caret-color: var(--ink) }
+.lua-editor textarea::selection { background: #9481e15e }
+:is(#paper, .lua-editor) .lua-delimiter { color: var(--accent); background: var(--wash); border-radius: .16em }
+:is(#paper, .lua-editor) .lua-keyword { color: var(--accent) }
+:is(#paper, .lua-editor) .lua-helper { color: #13659c }
+:is(#paper, .lua-editor) .lua-string { color: var(--green) }
+:is(#paper, .lua-editor) .lua-number { color: #a24910 }
+:is(#paper, .lua-editor) .lua-comment { color: var(--muted) }
+.dark :is(#paper, .lua-editor) .lua-helper { color: #87ceff }
+.dark :is(#paper, .lua-editor) .lua-number { color: #ffb47a }
+@media (forced-colors: active) {
+    .lua-editor > span { display: none }
+    .lua-editor textarea { color: CanvasText }
+}
 .unwritten { margin-top:1.5rem }
 .unwritten a { margin:.7rem .4rem 0 0 }
 #wikiSuggestions { position:sticky; bottom:1rem; background:var(--panel); padding:.5rem; border:1px solid var(--line); border-radius:.5rem; gap:.4rem; z-index:101 }

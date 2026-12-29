@@ -10,11 +10,21 @@
         <div class="address">{{if .Global.Prefix}}<span class="address-prefix">{{.Global.Prefix}}</span>{{end}}<input id="username" name="username" required autocomplete="username" autocapitalize="none" maxlength="{{.Global.MaxHandleLength}}" value="{{.Global.Username}}" placeholder="yourname" aria-describedby="handle-hint"><span>.{{.Global.Suffix}}</span></div>
         <small id="handle-hint">Use letters, numbers and hyphens. You can change the site title later.</small>
         <label>Password<input type="password" id="password" name="password" autocomplete="new-password" required></label>
-        {{if .Global.Invite}}<label>Invitation code<input name="invite" required></label>{{end}}
+        {{if .Global.Invite}}<label>Invitation code<input name="invite" value="{{.Global.InviteCode}}" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>{{end}}
         <button type="submit" class="primary">Create account {{template "icon" "arrow"}}</button>
         <small>By joining, you agree to our <a href="/terms-and-conditions">privacy policy and terms</a>.</small>
         <p>Already have an account? <a href="/signin">Sign in</a></p>
     </form>
     {{template "art"}}
 </section>
+{{end}}
+{{define "scripts"}}
+<script>
+  const invite = document.querySelector('input[name=invite]');
+  const code = new URLSearchParams(location.hash.slice(1)).get('invite');
+  if (invite && code) {
+    invite.value = code;
+    history.replaceState(null, '', location.pathname);
+  }
+</script>
 {{end}}

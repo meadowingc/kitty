@@ -82,13 +82,13 @@ func HostRouter(app http.Handler) http.Handler {
 			return
 		}
 		var s database.Site
-		q := database.GetDB().Select("id", "handle", "domain", "approved", "verified", "challenge")
+		q := database.ActiveSites(database.GetDB()).Select("id", "handle", "domain", "approved", "verified", "challenge", "domain_checked")
 		label, underSuffix := strings.CutSuffix(host, "."+suffix())
 		handle, prefixed := strings.CutPrefix(label, sitePrefix())
 		if underSuffix && prefixed && len(label) <= 63 && database.ValidHandle(handle) {
 			q = q.Where("handle=?", handle)
 		} else {
-			q = q.Where("domain=? AND approved", host)
+			q = approvedDomains(q).Where("domain=?", host)
 		}
 		if q.First(&s).Error != nil {
 			http.NotFound(w, r)
@@ -106,7 +106,7 @@ func HostRouter(app http.Handler) http.Handler {
 				return
 			}
 		}
-		if s.Verified && s.Domain != nil && host != *s.Domain {
+		if s.Verified && s.Domain != nil && host != *s.Domain && s.DomainChecked.After(time.Now().Add(-48*time.Hour)) {
 			http.Redirect(w, r, Origin(&s)+r.URL.RequestURI(), http.StatusTemporaryRedirect)
 			return
 		}
@@ -128,10 +128,38 @@ func HostRouter(app http.Handler) http.Handler {
 	})
 }
 
-func AllowDomain(w http.ResponseWriter, r *http.Request) {
+func localProxy(r *http.Request) bool {
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	return r.Method == "GET" && net.ParseIP(ip).IsLoopback() && r.Header.Get("X-Forwarded-For") == ""
+}
+
+func approvedDomains(q *gorm.DB) *gorm.DB {
+	return q.Where("domain IS NOT NULL AND approved AND domain_checked>?", time.Now().UTC().Add(-48*time.Hour))
+}
+
+func ApprovedDomains(w http.ResponseWriter, r *http.Request) {
+	if !localProxy(r) {
+		http.NotFound(w, r)
+		return
+	}
+	domains := []string{}
+	if err := approvedDomains(database.ActiveSites(database.GetDB()).Model(&database.Site{})).Order("domain").Pluck("domain", &domains).Error; err != nil {
+		http.Error(w, "Domain list unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, domains)
+}
+
+func AllowDomain(w http.ResponseWriter, r *http.Request) {
+	if !localProxy(r) {
+		http.NotFound(w, r)
+		return
+	}
+	domain := strings.ToLower(r.URL.Query().Get("domain"))
 	var count int64
-	if r.Method != "GET" || !net.ParseIP(ip).IsLoopback() || r.Header.Get("X-Forwarded-For") != "" || database.GetDB().Model(&database.Site{}).Where("domain=? AND approved AND domain_checked>?", strings.ToLower(r.URL.Query().Get("domain")), time.Now().Add(-48*time.Hour)).Count(&count).Error != nil || count != 1 {
+	q := approvedDomains(database.ActiveSites(database.GetDB()).Model(&database.Site{}))
+	if q.Where("domain=?", domain).Count(&count).Error != nil || count != 1 {
 		http.NotFound(w, r)
 		return
 	}
@@ -183,7 +211,7 @@ func (d domainChecks) https(ctx context.Context, s database.Site) error {
 	}}
 	res, err := tr.RoundTrip(req)
 	if err != nil {
-		return errors.New("HTTPS not ready; check certificate provisioning and retry")
+		return errors.New("HTTPS is not ready yet. Wait for the proxy to pick up the DNS check, then retry")
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, 128))
@@ -202,7 +230,9 @@ func (d domainChecks) action(r *http.Request, s database.Site) error {
 			return errors.New("ask the operator to configure custom domain addresses")
 		}
 		app, _ := url.Parse(AppURL())
-		if s.Domain != nil || host == app.Hostname() || host == suffix() || strings.HasSuffix(host, "."+suffix()) || len(host) > 253 || !strings.Contains(host, ".") || net.ParseIP(host) != nil {
+		tld := host[strings.LastIndex(host, ".")+1:]
+		if s.Domain != nil || host == app.Hostname() || host == suffix() || strings.HasSuffix(host, "."+suffix()) ||
+			len(host) > 253 || tld == host || strings.Trim(tld, "0123456789") == "" {
 			return errors.New("choose another domain")
 		}
 		for _, label := range strings.Split(host, ".") {
@@ -285,7 +315,7 @@ func domainWorker(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		var sites []database.Site
-		if err := database.GetDB().Omit("source").Where("domain IS NOT NULL AND domain_checked<?", time.Now().Add(-12*time.Hour)).Find(&sites).Error; err != nil {
+		if err := database.ActiveSites(database.GetDB()).Omit("source").Where("domain IS NOT NULL AND domain_checked<?", time.Now().Add(-12*time.Hour)).Find(&sites).Error; err != nil {
 			log.Print(err)
 		}
 		for _, s := range sites {

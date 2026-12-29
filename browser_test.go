@@ -22,6 +22,8 @@ func TestWritingInBrowser(t *testing.T) {
 	testDatabase(t)
 	t.Setenv("CSRF_AUTH_KEY", "browser-test-key-for-ephemeral-users")
 	t.Setenv("KITTY_INVITE", "")
+	t.Setenv("KITTY_INVITE_ONLY", "")
+	t.Setenv("KITTY_SITE_PREFIX", "")
 	t.Setenv("KITTY_SITE_SUFFIX", "localhost")
 	t.Setenv("KITTY_UPLOADS", "1")
 	srv := httptest.NewUnstartedServer(nil)
@@ -97,4 +99,28 @@ func TestWritingInBrowser(t *testing.T) {
 	p.MustWait(`() => document.querySelector('input[name=title]')?.defaultValue === "Alice's corner"`)
 	public.MustActivate().MustReload()
 	public.MustWait(`() => document.title.includes("Alice's corner")`)
+
+	p.MustActivate().MustNavigate(app + "/dashboard/settings#snippets")
+	p.MustElement(`input[name=lua]`).MustClick()
+	p.MustElementR("#snippets summary", "New snippet").MustClick()
+	p.MustElement(`#snippets input[name=name]`).MustInput("greet")
+	p.MustElement(`textarea[name=code]`).MustInput(`return "Hi " .. args.name`)
+	p.MustElement(".lua-editor .lua-keyword")
+	p.MustElement("#snippets .primary").MustClick()
+	p.MustWait(`() => !!document.querySelector('textarea[name=snippet_greet]')`)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	source := "**Hello** <%= site.post_count %> `<%= 12 %>`\n<%\n  -- note\n\n  local x = 2*3*4\n  emit(\"<tag>\")\n%>\n```\n<%= 6 %>\n```\n<%%= 5 %>"
+	p.MustElement("#paper textarea").MustInput(source)
+	p.MustWait(`() => document.querySelectorAll('#paper .lua-delimiter').length === 4`)
+	if !p.MustEval(`source => {
+		const preview = document.querySelector('#paper .overtype-preview');
+		return preview.querySelector('strong') && !preview.querySelector('em, tag, code .lua-number')
+			&& preview.querySelector('.lua-helper').textContent === 'site'
+			&& preview.querySelector('.lua-comment').textContent === '-- note'
+			&& preview.querySelector('.lua-string').textContent === '"<tag>"'
+			&& [...preview.children].every(line => line.offsetHeight > 0)
+			&& document.querySelector('#paper textarea').value === source;
+	}`, source).Bool() {
+		t.Fatal("Lua highlighting changed source, line layout or Markdown code examples")
+	}
 }

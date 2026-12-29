@@ -80,6 +80,31 @@ func TestDomainLifecycle(t *testing.T) {
 	txt = load().Challenge
 	action("verify", true)
 	ask(204)
+	list := func(forwarded bool, status int, body string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/internal/domains", nil)
+		r.RemoteAddr = "127.0.0.1:1234"
+		if forwarded {
+			r.Header.Set("X-Forwarded-For", "192.0.2.1")
+		}
+		ApprovedDomains(w, r)
+		if w.Code != status || strings.TrimSpace(w.Body.String()) != body {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	list(true, 404, "404 page not found")
+	list(false, 200, `["example.com"]`)
+	suspended := database.Suspension{UserID: load().UserID}
+	if err := database.GetDB().Create(&suspended).Error; err != nil {
+		t.Fatal(err)
+	}
+	ask(404)
+	list(false, 200, `[]`)
+	get("https://example.com/.well-known/kitty", 404)
+	if err := database.GetDB().Delete(&suspended).Error; err != nil {
+		t.Fatal(err)
+	}
 	get("https://example.com/", 404)
 	action("activate", false)
 	pending := load()
@@ -99,6 +124,10 @@ func TestDomainLifecycle(t *testing.T) {
 	if err := database.GetDB().Model(&database.Site{}).Where("handle=?", "alice").Update("domain_checked", expired).Error; err != nil {
 		t.Fatal(err)
 	}
+	list(false, 200, `[]`)
+	ask(404)
+	get("https://example.com/", 404)
+	get(short+"/", 200)
 	if err := checks.recheck(t.Context(), load()); err != nil {
 		t.Fatal(err)
 	}

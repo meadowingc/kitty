@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/json"
 	"html"
 	"io/fs"
 	"kitty/database"
@@ -34,7 +35,57 @@ func newFixture(t *testing.T) *fixture {
 	t.Setenv("KITTY_SITE_SUFFIX", "k.example.org")
 	t.Setenv("KITTY_SITE_PREFIX", "")
 	t.Setenv("KITTY_INVITE", "")
+	t.Setenv("KITTY_INVITE_ONLY", "")
+	t.Setenv("KITTY_ADMIN_IDS", "")
 	return &fixture{t: t, router: initRouter(), host: "app.example.org", cookies: map[string]*http.Cookie{}}
+}
+
+func TestInstanceAdministration(t *testing.T) {
+	f := newFixture(t)
+	f.signup("operator")
+	t.Setenv("KITTY_ADMIN_IDS", "1")
+	t.Setenv("KITTY_INVITE_ONLY", "true")
+	const admin = "/dashboard/admin"
+	if !strings.Contains(f.request(f.host, admin, nil, 200).Body.String(), "Create invitation") {
+		t.Fatal("missing administration form")
+	}
+	create := func() string {
+		res := f.request(f.host, admin, url.Values{"action": {"invite"}, "days": {"7"}, "uses": {"1"}}, 201)
+		var invite struct{ Code, Link string }
+		if json.Unmarshal(res.Body.Bytes(), &invite) != nil || invite.Code == "" || invite.Link != "https://app.example.org/signup#invite="+invite.Code {
+			t.Fatal("missing share link")
+		}
+		return invite.Code
+	}
+	code := create()
+	g := &fixture{t: t, router: f.router, host: f.host, cookies: map[string]*http.Cookie{}}
+	g.request(g.host, "/signup", nil, 200)
+	signup := url.Values{"username": {"operator"}, "password": {"test"}, "invite": {code}}
+	g.request(g.host, "/signup", signup, 409)
+	signup.Set("username", "friend")
+	g.request(g.host, "/signup", signup, 303)
+	g.request(g.host, admin, nil, 403)
+	g.request(g.host, admin, url.Values{"action": {"invite"}}, 403)
+	g.request(g.host, "/dashboard/settings", url.Values{"title": {"Friend"}}, 303)
+	g.request("friend.k.example.org", "/", nil, 200)
+	history := f.request(f.host, admin, nil, 200).Body.String()
+	if strings.Contains(history, code) || !strings.Contains(history, "@friend ·") || strings.Contains(history, ">0 KiB") {
+		t.Fatal("invitation history or disk usage missing")
+	}
+	signup.Set("username", "another")
+	g.request(g.host, "/signup", signup, 403)
+	signup.Set("invite", create())
+	f.request(f.host, admin, url.Values{"action": {"revoke"}, "id": {"2"}}, 303)
+	g.request(g.host, "/signup", signup, 403)
+	f.request(f.host, admin, url.Values{"action": {"suspend"}, "id": {"1"}}, 403)
+	f.request(f.host, admin, url.Values{"action": {"suspend"}, "id": {"2"}}, 303)
+	g.request(g.host, "/dashboard", nil, 303)
+	g.request("friend.k.example.org", "/", nil, 404)
+	signup.Set("username", "friend")
+	g.request(g.host, "/signin", signup, 401)
+	f.request(f.host, admin, url.Values{"action": {"resume"}, "id": {"2"}}, 303)
+	g.request("friend.k.example.org", "/", nil, 200)
+	g.request(g.host, "/signin", signup, 303)
 }
 
 func TestPrefixedSiteAddresses(t *testing.T) {
@@ -213,7 +264,11 @@ func TestHistoryAndOfflineBackup(t *testing.T) {
 	remote := url.Values{"remote": {"git@git.example.org:author/backup.git"}}
 	f.request(f.host, "/dashboard/backup", remote, 400)
 	remote.Set("ack", "on")
-	f.request(f.host, "/dashboard/backup", remote, 303)
+	f.request(f.host, "/dashboard/backup", remote, 400)
+	// A previously connected remote may be offline when the worker starts.
+	if err := database.GetDB().Model(&database.Site{}).Where("handle=?", "writer").Update("remote", remote.Get("remote")).Error; err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() { defer close(done); site.Workers(ctx) }()

@@ -331,7 +331,7 @@ func PasskeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 
 	handler := func(rawID, userHandle []byte) (webauthn.User, error) {
 		var user database.User
-		if err := database.GetDB().Where("web_authn_handle = ?", userHandle).First(&user).Error; err != nil {
+		if err := database.ActiveUsers(database.GetDB()).Where("web_authn_handle = ?", userHandle).First(&user).Error; err != nil {
 			return nil, errors.New("unknown passkey user")
 		}
 		waUser, passkeys, err := loadWebAuthnUser(&user)
@@ -368,7 +368,7 @@ func PasskeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Error signing in", http.StatusInternalServerError)
 		return
 	}
-	if res := database.GetDB().Model(matchedUser).Update("session_token", token); res.Error != nil || res.RowsAffected != 1 {
+	if res := database.ActiveUsers(database.GetDB()).Model(matchedUser).Update("session_token", token); res.Error != nil || res.RowsAffected != 1 {
 		http.Error(w, "Error signing in", http.StatusInternalServerError)
 		return
 	}

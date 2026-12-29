@@ -60,7 +60,7 @@ func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GIT_DIR=" + dir, "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_AUTHOR_NAME=Kitty", "GIT_AUTHOR_EMAIL=kitty@localhost", "GIT_COMMITTER_NAME=Kitty", "GIT_COMMITTER_EMAIL=kitty@localhost",
-		"KITTY_REPO=" + dir, `GIT_SSH_COMMAND=ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile="$KITTY_REPO/known_hosts" -i "$KITTY_REPO/deploy_key"`}
+		"KITTY_REPO=" + dir, `GIT_SSH_COMMAND=ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile="$KITTY_REPO/known_hosts" -i "$KITTY_REPO/deploy_key"`}
 	return cmd
 }
 
@@ -119,15 +119,23 @@ func allowedRemote(remote string) bool {
 }
 
 func backupSettings(r *http.Request, s *database.Site) error {
-	remote := strings.TrimSpace(r.FormValue("remote"))
+	remote := strings.TrimSpace(r.PostFormValue("remote"))
+	if r.PostFormValue("action") == "disconnect" {
+		remote = ""
+	}
 	if remote != "" && (!allowedRemote(remote) || s.Remote != remote && r.FormValue("ack") != "on") {
 		return errors.New("confirm draft sharing and use git@host:owner/repo.git on an operator-approved host")
+	}
+	if remote != "" {
+		if err := testMirror(r.Context(), s, remote); err != nil {
+			return err
+		}
 	}
 	fields := map[string]any{"remote": remote, "backup_error": "", "retry_at": time.Time{}}
 	if s.Remote != remote {
 		fields["last_push"] = ""
 	}
-	res := database.GetDB().Model(s).Where("remote=?", s.Remote).Updates(fields)
+	res := database.ActiveSites(database.GetDB()).Model(s).Where("remote=?", s.Remote).Updates(fields)
 	if res.Error != nil {
 		return res.Error
 	}
@@ -173,7 +181,7 @@ func backup(ctx context.Context, s database.Site) error {
 	}
 	// A writer may have changed or disconnected the remote while Git was busy.
 	var current database.Site
-	if err := db.Select("remote").First(&current, s.ID).Error; err != nil {
+	if err := database.ActiveSites(db).Select("remote").First(&current, s.ID).Error; err != nil {
 		return err
 	}
 	if s.Remote != current.Remote {
@@ -185,7 +193,7 @@ func backup(ctx context.Context, s database.Site) error {
 	for _, name := range []string{"deploy_key", "known_hosts"} {
 		info, err := os.Stat(filepath.Join(repoPath(s.Repository), name))
 		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
-			return errors.New("ask the operator to configure the deploy key and verified host keys")
+			return errors.New("open backup settings to prepare the deploy key and retry")
 		}
 	}
 	if _, err := git(ctx, s.Repository, "", "push", "--", s.Remote, s.LastCommit+":refs/heads/main"); err != nil {
@@ -208,7 +216,7 @@ func Workers(ctx context.Context) {
 		case <-ticker.C:
 		}
 		var sites []database.Site
-		if err := database.GetDB().Where("next_publish<=?", time.Now().UTC()).Find(&sites).Error; err != nil {
+		if err := database.ActiveSites(database.GetDB()).Where("next_publish<=?", time.Now().UTC()).Find(&sites).Error; err != nil {
 			log.Print(err)
 			continue
 		}
@@ -239,7 +247,7 @@ func backupWorker(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		var sites []database.Site
-		err := database.GetDB().Omit("source").Where(`EXISTS (SELECT 1 FROM changes WHERE changes.site_id=sites.id AND ready<=?) OR (remote<>'' AND last_commit<>last_push AND retry_at<=?)`, time.Now(), time.Now()).Find(&sites).Error
+		err := database.ActiveSites(database.GetDB()).Omit("source").Where(`(EXISTS (SELECT 1 FROM changes WHERE changes.site_id=sites.id AND ready<=?) OR (remote<>'' AND last_commit<>last_push AND retry_at<=?))`, time.Now(), time.Now()).Find(&sites).Error
 		if err != nil {
 			log.Print(err)
 		}

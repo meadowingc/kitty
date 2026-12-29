@@ -195,6 +195,7 @@
     mobile: {fontSize:'16px', lineHeight:1.65, padding:'18px 0'},
     placeholder: 'Start writing in Markdown…', spellcheck: true,
     textareaProps: {'aria-label':'Markdown'},
+    onRender: window.kittyLua?.templates,
     onChange(value) {
       if (body.value === value) return;
       body.value = value;

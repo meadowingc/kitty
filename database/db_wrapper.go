@@ -72,26 +72,34 @@ func initialize(db *gorm.DB, required bool) error {
 	if err := db.Raw("SELECT count(*) FROM sqlite_master WHERE type='table'").Scan(&tables).Error; err != nil {
 		return err
 	}
-	if version == 0 && (tables != 0 || required) || version != 0 && version != 1 {
+	if version == 0 && (tables != 0 || required) || version < 0 || version > 2 {
 		return fmt.Errorf("not a Kitty sites database; use a fresh KITTY_DB_PATH")
 	}
 	models := []any{&User{}, &Site{}, &Passkey{}, &Media{}, &File{}, &Change{}}
-	if version == 1 {
+	additions := []any{&Invitation{}, &Redemption{}, &Suspension{}}
+	if version == 2 {
+		models = append(models, additions...)
+	}
+	if version != 0 {
 		for _, m := range models {
 			if err := db.Session(&gorm.Session{QueryFields: true}).Limit(0).Find(m).Error; err != nil {
 				return fmt.Errorf("incomplete sites database: %T: %w", m, err)
 			}
 		}
-		return nil
-	}
-	if err := db.Exec("PRAGMA journal_mode=WAL").Error; err != nil {
+		if version == 2 {
+			return nil
+		}
+		models = additions
+	} else if err := db.Exec("PRAGMA journal_mode=WAL").Error; err != nil {
 		return err
+	} else {
+		models = append(models, additions...)
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.AutoMigrate(models...); err != nil {
 			return err
 		}
-		return tx.Exec("PRAGMA user_version=1").Error
+		return tx.Exec("PRAGMA user_version=2").Error
 	})
 }
 
