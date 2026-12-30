@@ -211,26 +211,7 @@ func dashboard(w http.ResponseWriter, r *http.Request) {
 			data["Permalink"] = shortOrigin(s) + permalink(e.Live.ID)
 		}
 		idx := indexWiki(s.Source)
-		var targets []string
-		seen := map[string]bool{}
-		addTargets := func(post *database.Revision, index wikiIndex) {
-			for _, label := range append([]string{post.Title, post.Path}, post.Aliases...) {
-				key := wikiKey(label)
-				if !seen[key] && index[key] == post.ID && !strings.ContainsAny(label, "#|[]\n") {
-					targets = append(targets, label)
-					seen[key] = true
-				}
-			}
-		}
-		for _, post := range listed(s.Source) {
-			addTargets(post, idx)
-		}
-		for _, key := range sortedKeys(s.Source.Entries) {
-			if row := s.Source.Entries[key]; row.Draft != nil && !row.Trashed {
-				addTargets(row.Draft, drafts)
-			}
-		}
-		data["Wiki"] = targets
+		data["Wiki"] = wikiSuggestions(s.Source, idx, drafts)
 		data["Unresolved"], data["WikiBindings"] = idx.review(s.Source, e.Current(), drafts)
 		tags := map[string]bool{}
 		for _, row := range s.Source.Entries {

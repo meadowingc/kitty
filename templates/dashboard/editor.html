@@ -50,7 +50,7 @@
         <textarea id="body" name="body" aria-label="Markdown" rows="16">{{$r.Body}}</textarea>
         <div id="paper"></div>
         <output id="wikiHint" hidden></output>
-        <div id="wikiSuggestions" class="bar" hidden></div>
+        <div id="wikiSuggestions" role="listbox" aria-label="Wiki links" hidden></div>
         <output id="wikiWarning" class="hint" hidden></output>
         <div class="bar paper-foot">
             <span id="count"></span>
@@ -152,7 +152,10 @@
 </dialog>
 {{end}}
 {{define "scripts"}}
-<script>const wikiTargets = {{.Data.Wiki}}, wikiBindings = {{.Data.WikiBindings}}, missingLinks = {{.Data.Unresolved}};</script>
+<script>
+const wikiEntries = {{.Data.Wiki}} || [], wikiTargets = wikiEntries.flatMap(entry => entry.names);
+const wikiBindings = {{.Data.WikiBindings}}, missingLinks = {{.Data.Unresolved}};
+</script>
 <script src="/assets/js/overtype.min.js"></script>
 <script src="/assets/js/highlight.js"></script>
 <script src="/assets/js/wiki.js"></script>

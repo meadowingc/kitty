@@ -730,6 +730,75 @@ func TestWorkspaceAppearanceInBrowser(t *testing.T) {
 	}
 }
 
+func TestWikiCompletionInBrowser(t *testing.T) {
+	p, app, _ := writingBrowser(t)
+	p.MustEval(`async () => {
+		for (const [title, aliases] of [['Moonlight', 'Moonbeam'], ['Moon', 'Luna'], ['Blue moon', '']]) {
+			const res = await fetch('/dashboard/entry/' + crypto.randomUUID(), {
+				method:'POST', headers:{'X-CSRF-Token':document.querySelector('meta[name=csrf-token]').content},
+				body:new URLSearchParams({action:'save', version:'0', type:'post', title, aliases})
+			});
+			if (!res.ok) throw Error(await res.text());
+		}
+	}`)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	body := p.MustElement("#paper textarea")
+	body.MustInput("See [[moon")
+	menu := p.MustElement("#wikiSuggestions").MustWaitVisible()
+	if !menu.MustEval(`function() {
+		return this.childElementCount === 3 && this.firstChild.firstChild.textContent === 'Moon' &&
+			this.children[1].firstChild.textContent === 'Moonlight' && this.innerText.includes('Draft');
+	}`).Bool() {
+		t.Fatal("expected one result per draft, ranked exact, prefix, substring")
+	}
+	p.Keyboard.MustType(input.ArrowDown, input.Enter)
+	if body.MustProperty("value").Str() != "See [[Moonlight]]" {
+		t.Fatal("keyboard completion did not insert the selected link")
+	}
+	body.MustSelectAllText().MustInput("See [[#rise|the sky]] tonight")
+	body.MustEval(`function(){this.setSelectionRange(6, 6)}`)
+	p.MustInsertText("lun")
+	menu.MustWaitVisible()
+	p.Keyboard.MustType(input.Tab)
+	if body.MustProperty("value").Str() != "See [[Luna#rise|the sky]] tonight" {
+		t.Fatal("completing an alias damaged the heading, label or surrounding text")
+	}
+	body.MustSelectAllText().MustInput("[[mo")
+	menu.MustWaitVisible()
+	p.Keyboard.MustType(input.Escape)
+	menu.MustWaitInvisible()
+	p.MustInsertText("o")
+	menu.MustWaitVisible()
+	p.Keyboard.MustType(input.Home)
+	menu.MustWaitInvisible()
+	body.MustSelectAllText().MustInput("`[[mo")
+	if !menu.MustProperty("hidden").Bool() {
+		t.Fatal("offered completion inside inline code")
+	}
+}
+
+func TestOfflineWikiCompletionInBrowser(t *testing.T) {
+	p, app, disconnect := offlineBrowser(t)
+	p.MustSetViewport(390, 420, 1, true)
+	disconnect(true)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	p.MustElement("#title").MustInput("Night train")
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved locally'`)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	p.MustElement("#focusMode").MustClick()
+	body := p.MustElement("#paper textarea")
+	body.MustEval(`function(){this.addEventListener('blur', () => window.lostFocus = true)}`)
+	body.MustInput("See [[nig")
+	option := p.MustElement("#wikiSuggestions [role=option]").MustWaitVisible()
+	option.MustTap()
+	if !body.MustEval(`function(){
+		return document.activeElement === this && !window.lostFocus && this.value === 'See [[Night train]]' &&
+			this.selectionStart === this.value.length && document.querySelector('#wikiSuggestions').hidden;
+	}`).Bool() {
+		t.Fatal("touch completion should preserve focus and place the caret after the link")
+	}
+}
+
 func TestDraftWikiLinksInBrowser(t *testing.T) {
 	p, app, _ := writingBrowser(t)
 	p.MustNavigate(app + "/dashboard/entry/new")

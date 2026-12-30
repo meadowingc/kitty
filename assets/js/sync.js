@@ -184,7 +184,8 @@ function writingStore(site) {
         request.onsuccess = () => {
           for (const row of request.result) {
             const {id, updated, version, dirty, conflict, data} = row;
-            rows.push({id, updated, version, dirty, conflict: !!conflict, data: {title: data.title}, bytes: entryBytes(row)});
+            rows.push({id, updated, version, dirty, conflict: !!conflict,
+              data: {title: data.title, path: data.path, aliases: data.aliases}, bytes: entryBytes(row)});
           }
           if (request.result.length === 128) page(IDBKeyRange.lowerBound(request.result.at(-1).id, true));
         };

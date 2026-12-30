@@ -46,6 +46,41 @@ func protectedText(body string) []bool {
 
 type wikiIndex map[string]string
 
+type wikiSuggestion struct {
+	ID    string   `json:"id"`
+	Title string   `json:"title"`
+	Path  string   `json:"path,omitempty"`
+	Names []string `json:"names"`
+	Draft bool     `json:"draft,omitempty"`
+}
+
+func wikiSuggestions(src database.Source, live, drafts wikiIndex) []wikiSuggestion {
+	var targets []wikiSuggestion
+	seen := map[string]bool{}
+	add := func(post *database.Revision, index wikiIndex, draft bool) {
+		target := wikiSuggestion{ID: post.ID, Title: post.Title, Path: post.Path, Draft: draft}
+		for _, label := range append([]string{post.Title, post.Path}, post.Aliases...) {
+			key := wikiKey(label)
+			if !seen[key] && index[key] == post.ID && !strings.ContainsAny(label, "#|[]\n") {
+				target.Names = append(target.Names, label)
+				seen[key] = true
+			}
+		}
+		if len(target.Names) > 0 {
+			targets = append(targets, target)
+		}
+	}
+	for _, post := range listed(src) {
+		add(post, live, false)
+	}
+	for _, key := range sortedKeys(src.Entries) {
+		if row := src.Entries[key]; row.Draft != nil && !row.Trashed {
+			add(row.Draft, drafts, true)
+		}
+	}
+	return targets
+}
+
 // Draft matches are for the writer only. Never persist them as public link
 // bindings: a draft must not divert a link from a listed entry.
 func (idx wikiIndex) review(src database.Source, r *database.Revision, drafts wikiIndex) (missing, bindings []string) {

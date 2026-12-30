@@ -45,7 +45,6 @@
 .focus .paper-foot { display: none }
 .focus #paper { margin-bottom: var(--writing-space) }
 .focus .shortcuts { padding: 0 }
-.focus #wikiSuggestions { bottom: 4rem }
 :root:has(body.focus) { scroll-padding-bottom: calc(var(--writing-space) + 3rem) }
 :root:not([data-workspace=kitty]) #paper .overtype-wrapper {
     --instance-font-family: var(--writing-font) !important;
@@ -116,7 +115,10 @@
 }
 [data-workspace=pocket] .focus .manuscript { border: 0; box-shadow: none; padding: clamp(1.35rem, 4vw, 3.75rem); background: transparent }
 :is([data-workspace=pocket], [data-workspace=desktop]) .focus #paper { min-height: 0 }
-:is([data-workspace=pocket], [data-workspace=desktop]) .focus #wikiSuggestions { bottom: 1rem }
+[data-workspace=pocket] #wikiSuggestions { font-family: var(--writing-font) }
+[data-workspace=desktop] #wikiSuggestions { box-shadow: var(--raised) }
+:is([data-workspace=desktop], [data-workspace=terminal]) #wikiSuggestions,
+:is([data-workspace=desktop], [data-workspace=terminal]) #wikiSuggestions [role=option] { border-radius: 0 }
 [data-workspace=pocket] #focusBar {
     position: absolute; inset: auto var(--rim) .8rem; border: none; padding-inline: 0;
     font: 1rem Departure, monospace; color: #c2c0ab; background: transparent;

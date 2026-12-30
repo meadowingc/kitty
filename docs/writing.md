@@ -13,8 +13,9 @@ history is available from the editor. See [wiki links](content.md) and
 
 In the entry body, **Tab** indents the current line or selected lines by
 two spaces. Use it to nest a bullet under the preceding item. **Shift+Tab**
-removes one level. When wiki suggestions are open, Tab moves into the
-suggestions. Press **Escape**, then **Tab** or **Shift+Tab**, to move focus
+removes one level. When wiki suggestions are open, use **↑** or **↓** to
+choose one and **Enter** or **Tab** to insert it. **Escape** dismisses the
+list. Press **Escape**, then **Tab** or **Shift+Tab**, to move focus
 out of the editor.
 
 **Ctrl+L** (**Cmd+L** on macOS) turns the current line or selected lines

@@ -179,6 +179,11 @@ func TestWikiDraftMatches(t *testing.T) {
 	if strings.Join(missing, ",") != "Gone,Shared" {
 		t.Fatalf("unexpected unresolved links: %q", missing)
 	}
+	suggestions := wikiSuggestions(src, idx, indexDrafts(src))
+	if len(suggestions) != 2 || suggestions[0].Draft || strings.Join(suggestions[0].Names, ",") != "Notes" ||
+		!suggestions[1].Draft || strings.Join(suggestions[1].Names, ",") != "Ideas,later" {
+		t.Fatalf("expected unique live and draft targets, excluding ambiguous or trashed names: %+v", suggestions)
+	}
 	preview := idx.render(src, post, true)
 	if strings.Count(preview, "/dashboard/entry/b ") != 2 || !strings.Contains(preview, "[next](") ||
 		strings.Contains(preview, "title=Shared") || !strings.Contains(preview, "title=Gone") {

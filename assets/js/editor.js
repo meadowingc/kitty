@@ -381,40 +381,12 @@ window.editorReady = (async () => {
       changed();
     }
   }
-  const suggestions = $('#wikiSuggestions');
-  editor.textarea.addEventListener('input', () => {
-    const input = editor.textarea;
-    const pos = input.selectionStart;
-    const before = input.value.slice(0, pos);
-    const match = /(?<!\\)\[\[([^\n[\]|#]*)$/.exec(before);
-    suggestions.replaceChildren();
-    suggestions.hidden = true;
-    if (!match || /^(?: {4}|\t)/.test(before.split('\n').at(-1)) ||
-        (before.match(/^ {0,3}(`{3,}|~{3,})/gm) || []).length % 2 ||
-        (before.split('\n').at(-1).match(/`+/g) || []).length % 2) return;
-    for (const name of wikiTargets || []) {
-      if (!name.toLowerCase().includes(match[1].toLowerCase())) continue;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = name;
-      button.onclick = () => {
-        const end = pos + (input.value.startsWith(']]',pos) ? 2 : 0);
-        input.setRangeText(name+']]', pos-match[1].length, end, 'end');
-        input.dispatchEvent(new Event('input',{bubbles:true}));
-        input.focus();
-      };
-      suggestions.append(button);
-      suggestions.hidden = false;
-      if (suggestions.childElementCount === 5) break;
-    }
-  });
   let tabMovesFocus = false;
   editor.textarea.addEventListener('blur', () => { tabMovesFocus = false; });
   editor.textarea.addEventListener('keydown', e => {
     if (e.key === 'Shift') return;
-    const navigate = tabMovesFocus || !suggestions.hidden;
+    const navigate = tabMovesFocus;
     tabMovesFocus = e.key === 'Escape' && !e.isComposing;
-    if (tabMovesFocus) suggestions.hidden = true;
     if (e.key !== 'Tab') return;
     // OverType captures Tab only for selections. Allow keyboard navigation
     // even with a selection, and use the same indent commands at a caret.

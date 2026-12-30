@@ -220,7 +220,27 @@ input::file-selector-button { background: var(--wash); color: var(--accent); pad
     background: var(--panel); color: var(--red); border: 1px solid currentColor; border-radius: .55rem;
     font-size: .9rem; line-height: 1.4; box-shadow: 0 .25rem 1rem #2422361a;
 }
-#wikiSuggestions { position:sticky; bottom:1rem; background:var(--panel); padding:.5rem; border:1px solid var(--line); border-radius:.5rem; gap:.4rem; z-index:101 }
+#wikiSuggestions {
+    position: fixed; z-index: 111; width: 19rem; max-width: calc(100vw - 1.5rem);
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 3px;
+    background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+    border-radius: .55rem; box-shadow: 0 .25rem 1rem #2422361a;
+}
+#wikiSuggestions [role=option] {
+    display: flex; align-items: center; gap: .65rem; padding: .35rem .6rem;
+    min-height: 35px; font-size: .92rem; border-radius: .35rem; cursor: pointer;
+}
+#wikiSuggestions :is(span, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#wikiSuggestions span { margin-right: auto }
+#wikiSuggestions small { color: var(--muted); max-width: 39% }
+#wikiSuggestions small:last-child { flex-shrink: 0 }
+#wikiSuggestions [aria-selected=true] { background: var(--wash); color: var(--accent) }
+@media (hover: hover) {
+    #wikiSuggestions [role=option]:hover { background: var(--soft) }
+}
+@media (max-width: 620px), (pointer: coarse) {
+    #wikiSuggestions [role=option] { min-height: 44px }
+}
 .theme-grid, .style-controls { display:grid; gap:.8rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)) }
 .theme-card { border:1px solid var(--line); border-radius:.7rem; cursor:pointer; padding-bottom:.7rem; overflow:hidden }
 .theme-card:has(:checked) { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); background:var(--wash) }
