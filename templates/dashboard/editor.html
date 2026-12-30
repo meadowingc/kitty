@@ -44,6 +44,7 @@
             <button type="button" class="quiet" id="imageButton">{{template "icon" "image"}}Image</button>
             <button type="button" class="quiet" id="detailsButton">{{template "icon" "settings"}}Entry settings</button>
             {{if .Data.Site.Source.Lua}}<button type="button" class="quiet" id="snippetsButton">{{template "icon" "plus"}}Snippet</button>{{end}}
+            <span id="editorAppearance">{{template "icon" "auto"}}{{template "appearance"}}</span>
             <button type="button" class="quiet" id="focusMode" aria-pressed="false">{{template "icon" "focus"}}<span>Focus</span></button>
         </div>
         <textarea id="body" name="body" aria-label="Markdown" rows="16">{{$r.Body}}</textarea>
@@ -106,6 +107,12 @@
 <div id="focusBar" hidden>
     <strong>Kitty</strong>
     <span id="focusInfo" aria-hidden="true"></span>
+    <select id="workspaceTheme" aria-label="Workspace theme" title="Workspace theme">
+        <option value="kitty">Kitty</option>
+        <option value="pocket">Pocket</option>
+        <option value="desktop">Desktop</option>
+        <option value="terminal">Terminal</option>
+    </select>
 </div>
 {{if .Data.Site.Source.Lua}}
 <dialog id="snippetPicker" aria-labelledby="snippetTitle">

@@ -21,10 +21,10 @@ out of the editor.
 into tasks. Press it again to check or uncheck them. Existing bullets and
 indentation are preserved.
 
-Use the [workspace theme](customization.md#workspace-themes) menu in the
-dashboard header to switch looks without leaving your draft. In **Focus**
-mode the menu moves to the bottom bar alongside the word count, save status
-and **Exit focus** button.
+Choose a [workspace theme](customization.md#workspace-themes) and appearance
+in **Settings → Workspace**. The monitor, sun or moon icon beside **Focus**
+switches between Auto, Light and Dark. In **Focus** mode it moves to the
+bottom bar, next to the theme menu.
 
 Save from content changes, including paste, toolbar edits and mobile input.
 At most one save is in flight per editor. Keep newer input pending; acknowledge

@@ -4,8 +4,6 @@
     font-display: swap;
 }
 
-/* The same switch lives in the masthead and in the writing status bar. */
-#workspaceTheme { width: auto; max-width: 10rem; min-height: 40px; font-size: .94rem; padding: .4rem .6rem }
 .masthead .primary { margin-inline: auto }
 .workspace-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem }
 .workspace-grid label { padding: .5rem .5rem .8rem; border: 1px solid var(--line); border-radius: .65rem; cursor: pointer }
@@ -14,18 +12,36 @@
 .workspace-grid span { display: grid; place-content: center; height: 7rem; margin-bottom: .7rem; border-radius: .35rem }
 .sample-kitty { background: #faf9f5; color: #5845a4; font: 1.7rem Georgia, serif }
 .sample-pocket { background: #ccc499; color: #383626; font: 1.25rem Departure, monospace; border: 12px solid #303130 }
-.sample-desktop { background: linear-gradient(#357772 24%, #242424 24%); color: #fdf5e7; font: 600 1.05rem Verdana, sans-serif; border: 6px outset #736b64 }
-.sample-terminal { background: #1d2021; color: #b8bb26; font: 1.15rem var(--mono); box-shadow: inset 0 -1rem #504945 }
-:root:not([data-workspace=kitty]) #workspace label:has(#mode) { display: none }
+.sample-desktop { background: linear-gradient(#226a76 24%, #fffdf6 24%); color: #23292e; font: 600 1.05rem Verdana, sans-serif; border: 6px outset #dedbd1 }
+.sample-terminal { background: #fbf1c7; color: #626602; font: 1.15rem var(--mono); box-shadow: inset 0 -1rem #ebdbb2 }
+.dark .sample-kitty { background: #1c1b25; color: #c1b2ff }
+.dark .sample-pocket { background: #242c1f; color: #d9e89a }
+.dark .sample-desktop { background: linear-gradient(#357772 24%, #242424 24%); color: #fdf5e7; border-color: #736b64 }
+.dark .sample-terminal { background: #1d2021; color: #b8bb26; box-shadow: inset 0 -1rem #504945 }
 #focusBar {
     position: fixed; z-index: 110; inset: auto 0 0;
     display: flex; align-items: center; gap: 1rem;
     padding: .25rem 2vw calc(.25rem + env(safe-area-inset-bottom));
     font-size: .9rem; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line);
 }
-#focusBar #workspaceTheme { margin-left: auto; background: transparent; color: inherit; border-color: transparent }
+#focusBar #workspaceTheme {
+    margin-left: auto; width: auto; max-width: 10rem; min-height: 40px; font-size: .94rem;
+    padding: .4rem .6rem; background: transparent; color: inherit; border-color: transparent;
+}
 #focusBar option { background: var(--panel); color: var(--ink) }
-#focusBar #focusMode { position: static; margin: 0; color: inherit; font-size: inherit }
+#focusBar #focusMode { position: static; margin: 0; color: inherit; font-size: inherit; white-space: nowrap }
+#focusBar strong, #focusBar #focusMode, #focusBar #workspaceTheme { flex: none }
+#focusBar #focusInfo { min-width: 0 }
+#editorAppearance {
+    position: relative; display: grid; place-items: center; flex: none;
+    width: 40px; height: 40px; border-radius: .6rem; color: inherit;
+}
+#editorAppearance:hover { color: var(--accent); background: var(--wash) }
+#editorAppearance:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px }
+#editorAppearance .icon { display: block; width: 20px; height: 20px }
+#editorAppearance #mode { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; font-size: 1rem }
+.shortcuts #editorAppearance { margin-left: auto }
+.shortcuts #editorAppearance + #focusMode { margin-left: 0 }
 .focus .paper-foot { display: none }
 .focus #paper { margin-bottom: var(--writing-space) }
 .focus .shortcuts { padding: 0 }
@@ -37,18 +53,13 @@
     --instance-line-height: 1.55 !important;
     --selection: color-mix(in srgb, var(--accent) 30%, transparent);
 }
-:root:is([data-workspace=desktop], [data-workspace=terminal]) {
-    color-scheme: dark;
+:root.dark:is([data-workspace=desktop], [data-workspace=terminal]) {
     --green: #bbe1a3; --mint: #273b31; --red: #ffa399; --blush: #4c2a2a;
 }
-:is([data-workspace=desktop], [data-workspace=terminal]) .brand img { background: #ffe0b9; border-radius: 50%; padding: 3px }
-:is([data-workspace=desktop], [data-workspace=terminal]) :is(#paper, .lua-editor) .lua-helper { color: #87ceff }
-:is([data-workspace=desktop], [data-workspace=terminal]) :is(#paper, .lua-editor) .lua-number { color: #ffb47a }
 :is([data-workspace=desktop], [data-workspace=terminal]) :is(button, .button, input, textarea, select, dialog, .badge, .notice, #account, .empty, .settings section, .settings nav a, .snapshot, .type-menu, [data-fields]) { border-radius: 0 }
 
 /* Pocket: a warm monochrome display in a moulded charcoal shell. */
 :root[data-workspace=pocket] {
-    color-scheme: light;
     --paper: #c3be9f; --panel: #d9d3ae; --ink: #343326; --muted: #52513d;
     --line: #999575; --soft: #c3bf9b; --accent: #3d4126; --wash: #bab991;
     --action: #3b3c2c; --green: #344322; --mint: #bdc59c; --red: #762f21; --blush: #e0bda0;
@@ -57,17 +68,26 @@
     --bevel: inset 0 2px 2px #ffffff38, inset 0 -4px 4px #121312, 0 1px 2px #0008, 0 1.25rem 2rem #1116;
     --lcd: repeating-linear-gradient(0deg, #58522607 0 1px, transparent 1px 3px), radial-gradient(ellipse at 50% 33%, #e0dab7, #c7bf9a);
 }
+:root.dark[data-workspace=pocket] {
+    --paper: #22281d; --panel: #2c3424; --ink: #d9e89a; --muted: #b3bf90;
+    --line: #606c47; --soft: #343e29; --accent: #f4d78b; --wash: #41492e;
+    --action: #505e33; --green: #caed8d; --mint: #35482b; --red: #ffbd8e; --blush: #533327;
+    --lcd: repeating-linear-gradient(0deg, #070d0114 0 1px, transparent 1px 3px), radial-gradient(ellipse at 50% 33%, #2a3422, #181e16);
+}
 [data-workspace=pocket] body { background: var(--lcd) fixed; font-family: 'Ubuntu Sans', sans-serif }
 [data-workspace=pocket] .brand img { background: transparent; padding: 0; filter: grayscale(1) }
+.dark[data-workspace=pocket] .brand img { filter: grayscale(1) invert(1) sepia(.4) }
 [data-workspace=pocket] :is(h1, h2, h3, .entry-title) { letter-spacing: -.055em }
 [data-workspace=pocket] h1 { font-size: clamp(2rem, 4vw, 2.75rem) }
-[data-workspace=pocket] .tools { background: #cfc9a7; border-radius: .5rem; padding: .65rem 1rem; margin-block: 1rem }
+[data-workspace=pocket] .tools { background: color-mix(in srgb, var(--panel) 55%, var(--paper)); border-radius: .5rem; padding: .65rem 1rem; margin-block: 1rem }
+[data-workspace=pocket] .primary:is(button, .button):hover { background: color-mix(in srgb, var(--action) 80%, black) }
 [data-workspace=pocket] .manuscript {
     background: var(--lcd); border: 1rem solid #2e2f2d; border-radius: 1.65rem;
     box-shadow: inset 0 2px 7px #1f1b0b99, var(--bevel);
 }
 [data-workspace=pocket] #title { font-size: clamp(1.65rem, 3.4vw, 2.2rem); line-height: 1.35 }
 [data-workspace=pocket] :is(#title, #paper .overtype-preview) { -webkit-text-stroke: .04em }
+.dark[data-workspace=pocket] :is(#title, #paper .overtype-preview) { -webkit-text-stroke-width: .028em }
 :root[data-workspace=pocket] #paper .overtype-wrapper { --instance-line-height: 1.4 !important }
 [data-workspace=pocket] #paper .overtype-wrapper:has(> .lcd-caret:not([hidden])) { --cursor: transparent }
 .lcd-caret, .lcd-trail {
@@ -84,8 +104,9 @@
 }
 [data-workspace=pocket] .focus main {
     --rim: clamp(1.4rem, 4vw, 3.75rem);
+    --chin: 4.5rem;
     position: relative; flex: none; width: 94%; max-width: 1140px; height: min(88dvh, 55rem);
-    padding: var(--rim) var(--rim) 4.5rem;
+    padding: var(--rim) var(--rim) var(--chin);
     border: 2px solid #171815; border-radius: 2.3rem; background: var(--shell); box-shadow: var(--bevel);
 }
 [data-workspace=pocket] .focus #writer {
@@ -100,55 +121,123 @@
     position: absolute; inset: auto var(--rim) .8rem; border: none; padding-inline: 0;
     font: 1rem Departure, monospace; color: #c2c0ab; background: transparent;
 }
-[data-workspace=pocket] #focusBar strong { color: #111210; text-shadow: 0 1px #ffffff32; text-transform: uppercase; letter-spacing: .14em; font-size: 1.4rem }
+[data-workspace=pocket] #focusBar strong { color: #aaa998; text-shadow: 0 2px #111; text-transform: uppercase; letter-spacing: .14em; font-size: 1.4rem }
 [data-workspace=pocket] #focusInfo::before { content: ''; display: inline-block; width: .45rem; height: .45rem; margin-right: .7rem; border-radius: 50%; background: #d5ec8f; box-shadow: 0 0 .55rem #daff68aa }
-[data-workspace=pocket] #focusBar :is(#focusMode, #workspaceTheme) { background: linear-gradient(#363735, #262725); border: 1px solid #141513; border-radius: .6rem; box-shadow: inset 0 1px #ffffff20, 0 2px 2px #1119 }
+[data-workspace=pocket] #focusBar :is(#focusMode, #workspaceTheme, #screenTest),
+[data-workspace=pocket] #editorAppearance {
+    background: linear-gradient(#363735, #262725); border: 1px solid #141513; border-radius: .6rem;
+    box-shadow: inset 0 1px #ffffff20, 0 2px 2px #1119;
+}
+[data-workspace=pocket] #editorAppearance { color: #d8d5b6; border-radius: 50% }
+[data-workspace=pocket] #editorAppearance:is(:hover, :focus-within), .dark[data-workspace=pocket] #editorAppearance { color: #def69b }
+[data-workspace=pocket] #editorAppearance .icon { filter: drop-shadow(0 0 4px #dbff763d) }
+[data-workspace=pocket] #editorAppearance:active { box-shadow: inset 0 2px 4px #10110f }
+[data-workspace=pocket] #focusBar #editorAppearance:has(:focus-visible) { outline-color: #def69b }
 
-/* Desktop: bevelled controls, inset documents and a night-sky desktop. */
+/* Pocket screen study. The glass stays on the bezel as the writing scrolls. */
+#screenTest { display: none; width: auto; margin-left: auto; padding: .4rem .6rem; min-height: 40px }
+[data-workspace=pocket] #screenTest { display: block }
+[data-workspace=pocket] #screenTest + #workspaceTheme { margin-left: 0 }
+@media (forced-colors: none) {
+    [data-crt=subtle] { --depth: .26; --pitch: 3px }
+    [data-crt=medium] { --depth: .5; --pitch: 3px }
+    [data-crt=retro] { --depth: 1; --pitch: 4px }
+    [data-workspace=pocket][data-crt] .focus {
+        --phosphor: 48 47 21;
+        --halo: 1px 2px 1px rgb(var(--phosphor) / calc(.34 * var(--depth)));
+        --glass: #fffde0;
+    }
+    .dark[data-workspace=pocket][data-crt] .focus {
+        --phosphor: 201 255 100;
+        --halo: 0 0 3px rgb(var(--phosphor) / calc(.62 * var(--depth))),
+                0 0 12px rgb(var(--phosphor) / calc(.5 * var(--depth)));
+        --glass: #deffca;
+    }
+    [data-workspace=pocket][data-crt] .focus main::after {
+        content: ''; position: absolute; z-index: 3; pointer-events: none;
+        inset: calc(var(--rim) + 3px) calc(var(--rim) + 3px) calc(var(--chin) + 3px);
+        border-radius: calc(.95rem - 3px); opacity: var(--depth);
+        background:
+            linear-gradient(119deg, color-mix(in srgb, var(--glass) 13%, transparent), transparent 29%, #fff1 30%, transparent 45%),
+            repeating-linear-gradient(to bottom, #080c0445 0 1px, transparent 1px var(--pitch)),
+            repeating-linear-gradient(to right, #1019041c 0 1px, transparent 1px 3px),
+            radial-gradient(ellipse at center, transparent 50%, #0a0c035c 100%);
+        box-shadow: inset 0 0 2rem #090c0377, inset 0 2px 2px #fff7;
+    }
+    [data-workspace=pocket][data-crt] .focus :is(#title, #paper .overtype-preview, #paper .overtype-preview *) {
+        text-shadow: var(--halo) !important;
+    }
+    [data-workspace=pocket][data-crt] .focus :is(.lcd-caret, .lcd-trail) {
+        box-shadow: var(--halo) !important;
+    }
+    [data-workspace=pocket][data-crt] .focus .lcd-trail::before {
+        content: attr(data-glyph); position: absolute; bottom: -.1em; left: 1px;
+        color: rgb(var(--phosphor) / var(--depth)); text-shadow: var(--halo);
+    }
+}
+
+/* Desktop: bevelled controls, inset documents and a pixel landscape. */
 :root[data-workspace=desktop] {
+    --serif: Tahoma, Verdana, sans-serif; --writing-font: 'Courier New', var(--mono);
+    --paper: #dbd9cf; --panel: #fffdf6; --ink: #23292e; --muted: #505453;
+    --line: #9b9c93; --soft: #eae8de; --accent: #145271; --wash: #d6e7e9; --action: #205e60;
+    --raised: inset 1px 1px #fffef5, inset -1px -1px #565957, inset -2px -2px #a2a398;
+    --inset: inset 1px 1px #656960, 1px 1px #fffef5;
+    --title-bar: linear-gradient(90deg, #154762, #226a76 70%, #2b706b);
+    --wallpaper: #87c5e1 url('/assets/workspace-day.svg');
+    --edge: #555954; --button: var(--paper); --pressed: #c1d4d5; --pressed-ink: #113f51; --hover: #eae8de;
+    --document: var(--panel); --row: #eeefe8; --stripe: var(--panel);
+}
+:root.dark[data-workspace=desktop] {
     --paper: #373430; --panel: #211f1f; --ink: #f4eee3; --muted: #c4bdb1;
     --line: #625c55; --soft: #48443f; --accent: #a6d7eb; --wash: #324b50; --action: #376258;
-    --serif: Tahoma, Verdana, sans-serif; --writing-font: 'Courier New', var(--mono);
     --raised: inset 1px 1px #a49b8b, inset -1px -1px #111, inset -2px -2px #282523;
     --inset: inset 1px 1px #171514, 1px 1px #756d63;
     --title-bar: linear-gradient(90deg, #375c54, #526e65 70%, #40584f);
+    --wallpaper: #192342 url('/assets/workspace-night.svg');
+    --edge: #151516; --button: #433f3a; --pressed: #252321; --pressed-ink: #f4dfa4; --hover: #58524b;
+    --document: #19191a; --row: #1f201f; --stripe: #181a19;
 }
-[data-workspace=desktop] body { background: #192342 url('/assets/workspace-night.svg') center bottom / cover fixed; font: .94rem/1.55 var(--serif) }
-[data-workspace=desktop] :is(.masthead, footer.wrap) { background: var(--paper); border: 1px solid #151516; box-shadow: var(--raised); width: 100%; padding: .45rem 2vw }
+[data-workspace=desktop] body { background: var(--wallpaper) center bottom / cover fixed; font: .94rem/1.55 var(--serif) }
+[data-workspace=desktop] :is(.masthead, footer.wrap) { background: var(--paper); border: 1px solid var(--edge); box-shadow: var(--raised); width: 100%; padding: .45rem 2vw }
 [data-workspace=desktop] .masthead > .wrap { width: 100%; min-height: 42px; gap: .5rem }
 [data-workspace=desktop] .brand { font: 1.35rem Departure, monospace }
 [data-workspace=desktop] .brand img { width: 30px; height: 30px; border-radius: .2rem }
 [data-workspace=desktop] .primary.bar { gap: .3rem; margin-left: 1rem }
 [data-workspace=desktop] #workspaceTheme,
+[data-workspace=desktop] #editorAppearance,
 [data-workspace=desktop] :is(.primary.bar a, button, .button, .settings nav a, .filters button) {
-    border: 1px solid #191716; box-shadow: var(--raised); background: #433f3a; padding: .4rem .75rem; color: var(--ink); font-weight: 400;
+    border: 1px solid var(--edge); box-shadow: var(--raised); background: var(--button); padding: .4rem .75rem; color: var(--ink); font-weight: 400;
 }
-[data-workspace=desktop] :is(.primary.bar a[aria-current], .filters button[aria-pressed=true], .settings nav a[aria-current], button:active) { background: #252321; box-shadow: var(--inset); color: #f4dfa4 }
-[data-workspace=desktop] :is(button, .button, .primary.bar a, .settings nav a):hover { background: #58524b }
+[data-workspace=desktop] #editorAppearance { padding: 0; border-radius: 0 }
+[data-workspace=desktop] #editorAppearance:hover { background: var(--hover) }
+[data-workspace=desktop] :is(.primary.bar a[aria-current], .filters button[aria-pressed=true], .settings nav a[aria-current], button:active) { background: var(--pressed); box-shadow: var(--inset); color: var(--pressed-ink) }
+[data-workspace=desktop] :is(button, .button, .primary.bar a, .settings nav a):hover { background: var(--hover) }
 [data-workspace=desktop] :is(.button, button).primary { background: var(--action); color: white }
+[data-workspace=desktop] :is(.button, button).primary:hover { background: color-mix(in srgb, var(--action) 80%, black) }
 [data-workspace=desktop] :is(input:not([type=checkbox],[type=radio]), select, textarea:not(.overtype-input, #title)) { box-shadow: var(--inset) }
 [data-workspace=desktop] :is(.desk, #writer) {
     margin: clamp(1rem, 5vh, 3.5rem) auto; padding: .55rem; background: var(--paper);
-    border: 1px solid #121212; box-shadow: var(--raised), 0 1rem 3rem #0d111f99;
+    border: 1px solid var(--edge); box-shadow: var(--raised), 0 1rem 3rem #0d111f66;
 }
 [data-workspace=desktop] .page-head, [data-workspace=desktop] .tools, [data-workspace=desktop] .dialog-head {
     background: var(--title-bar); padding: .35rem .65rem; margin-bottom: .55rem; color: white; gap: .45rem;
 }
 [data-workspace=desktop] .page-head :is(h1, .site-link, .hint) { display: inline-block; margin: 0 .75rem 0 0; vertical-align: middle }
 [data-workspace=desktop] .page-head h1 { font-size: 1.25rem; font-weight: bold; letter-spacing: -.02em }
-[data-workspace=desktop] :is(.page-head .hint, .site-link, .save-state, .save-state button) { color: #fff8e7 }
+[data-workspace=desktop] :is(.page-head .hint, .site-link, .save-state) { color: #fff8e7 }
 [data-workspace=desktop] .save-state button { text-decoration: none }
-[data-workspace=desktop] :is(.settings section, .snapshot, .empty, .entry, .manuscript) { background: #19191a; box-shadow: var(--inset); border: 1px solid #100f0e; border-radius: 0; margin: 0 }
-[data-workspace=desktop] .entry { padding: .85rem; background: #1f201f; border-bottom-color: #494541; box-shadow: none }
-[data-workspace=desktop] .entry:nth-child(odd) { background: #181a19 }
+[data-workspace=desktop] :is(.settings section, .snapshot, .empty, .entry, .manuscript) { background: var(--document); box-shadow: var(--inset); border: 1px solid var(--edge); border-radius: 0; margin: 0 }
+[data-workspace=desktop] .entry { padding: .85rem; background: var(--row); border-bottom-color: var(--line); box-shadow: none }
+[data-workspace=desktop] .entry:nth-child(odd) { background: var(--stripe) }
 [data-workspace=desktop] .entry-title { font: bold 1.05rem/1.4 var(--serif); color: var(--accent); text-decoration: underline }
 [data-workspace=desktop] .filters { padding: .4rem 0 .8rem }
 [data-workspace=desktop] .settings { gap: .65rem }
 [data-workspace=desktop] .settings h2 { font: bold 1.2rem var(--serif) }
 [data-workspace=desktop] .manuscript { padding: clamp(1rem, 3vw, 2.25rem) clamp(1rem, 5vw, 4rem) .55rem }
 [data-workspace=desktop] #title { font: 600 clamp(1.55rem, 3.2vw, 2rem)/1.35 var(--serif) }
-[data-workspace=desktop] #paper .overtype-container { --bg-primary: #19191a; --bg-secondary: #19191a }
-[data-workspace=desktop] #paper .overtype-toolbar { border-block: 1px solid #625c55 !important; background: var(--paper) !important; padding: .3rem !important }
+[data-workspace=desktop] #paper .overtype-container { --bg-primary: var(--document); --bg-secondary: var(--document) }
+[data-workspace=desktop] #paper .overtype-toolbar { border-block: 1px solid var(--line) !important; background: var(--paper) !important; padding: .3rem !important }
 [data-workspace=desktop] .shortcuts { margin: 1rem 0 .35rem; padding: 0; border: 0 }
 [data-workspace=desktop] .paper-foot { padding-block: .5rem }
 [data-workspace=desktop] .focus main {
@@ -159,7 +248,7 @@
     display: flex; flex-direction: column; width: min(94vw, 960px); margin: 0 auto; min-height: 0;
 }
 [data-workspace=desktop] .focus .manuscript {
-    flex: 1; overflow: auto; scroll-padding-block: 1rem var(--writing-space); scrollbar-color: #635e56 #222;
+    flex: 1; overflow: auto; scroll-padding-block: 1rem var(--writing-space); scrollbar-color: var(--line) var(--panel);
 }
 [data-workspace=desktop] .focus #writer::before {
     content: 'Kitty Write'; display: block; margin-bottom: .5rem; padding: .36rem .75rem;
@@ -170,22 +259,30 @@
 
 /* Terminal: keep the writing column quiet; put the colour in the status line. */
 :root[data-workspace=terminal] {
+    --mono: 'Ubuntu Mono', 'Cascadia Mono', 'Liberation Mono', monospace;
+    --writing-font: var(--mono); --writing-size: 19px; --serif: var(--mono);
+    --paper: #fbf1c7; --panel: #fff7d7; --ink: #3c3836; --muted: #665c54;
+    --line: #bdae93; --soft: #f2e5bc; --accent: #904700; --wash: #ebdbb2; --action: #626602;
+    --aqua: #22665f; --lime: #626602; --lime-hover: #505400; --blue: #315d70;
+    --status-bg: #ebdbb2; --status-ink: #fff7d7;
+}
+:root.dark[data-workspace=terminal] {
     --paper: #1d2021; --panel: #232627; --ink: #ebdbb2; --muted: #bdae93;
     --line: #504945; --soft: #373936; --accent: #fabd2f; --wash: #494333; --action: #596627;
-    --mono: 'Ubuntu Mono', 'Cascadia Mono', 'Liberation Mono', monospace;
-    --writing-font: var(--mono); --writing-size: 19px; --serif: var(--mono); --aqua: #8ec8ac;
+    --aqua: #8ec8ac; --lime: #b8bb26; --lime-hover: #d5d848; --blue: #83a598;
+    --status-bg: #3c3836; --status-ink: #1d2021;
 }
 [data-workspace=terminal] body { font: 1.1rem/1.45 var(--mono) }
 [data-workspace=terminal] .masthead > .wrap { min-height: 62px }
-[data-workspace=terminal] .brand { font: bold 1.25rem var(--mono); color: #b8bb26 }
+[data-workspace=terminal] .brand { font: bold 1.25rem var(--mono); color: var(--lime) }
 [data-workspace=terminal] :is(.brand img, .primary.bar .icon, .entry > .icon, .tools .icon) { display: none }
 [data-workspace=terminal] .brand::before { content: '>_'; color: var(--accent) }
 [data-workspace=terminal] .masthead a[aria-current] { color: var(--accent); box-shadow: none }
 [data-workspace=terminal] .masthead a[aria-current]::before { content: '[' }
 [data-workspace=terminal] .masthead a[aria-current]::after { content: ']' }
 [data-workspace=terminal] .primary.bar a { gap: 0 }
-[data-workspace=terminal] :is(.button, button).primary { background: #b8bb26; color: #1d2021 }
-[data-workspace=terminal] :is(.button, button).primary:hover { background: #d5d848 }
+[data-workspace=terminal] :is(.button, button).primary { background: var(--lime); color: var(--status-ink) }
+[data-workspace=terminal] :is(.button, button).primary:hover { background: var(--lime-hover) }
 [data-workspace=terminal] .page-head h1 { font-size: clamp(1.6rem, 3vw, 2.25rem) }
 [data-workspace=terminal] .page-head h1::before { content: '~/'; color: var(--aqua) }
 [data-workspace=terminal] :is(.entry-title, .site-link, .settings nav a[aria-current]) { color: var(--aqua) }
@@ -198,21 +295,29 @@
 [data-workspace=terminal] #title { font: bold clamp(1.5rem, 3vw, 1.8rem)/1.4 var(--mono); color: var(--accent) }
 [data-workspace=terminal] #paper .overtype-container {
     --bg-primary: var(--paper); --bg-secondary: var(--paper); --toolbar-bg: var(--paper);
-    --h1: #fb4934; --h2: #b8bb26; --h3: #83a598; --link: var(--aqua); --strong: #fabd2f;
-    --em: #d3869b; --code: #feaa67; --list-marker: #83a598; --syntax-marker: #a89984;
+    --h1: #9d291e; --h2: var(--lime); --h3: var(--blue); --link: var(--aqua); --strong: var(--accent);
+    --em: #8f3f71; --code: #8c3c0e; --list-marker: var(--blue);
+}
+.dark[data-workspace=terminal] #paper .overtype-container {
+    --h1: #fb4934; --em: #d3869b; --code: #feaa67; --syntax-marker: #a89984;
 }
 [data-workspace=terminal] #paper .wiki-link:not(.wiki-missing) { color: var(--aqua) }
 [data-workspace=terminal] .focus .manuscript { padding-top: 10dvh }
 [data-workspace=terminal] .focus .shortcuts { border: none; margin: 0 }
-[data-workspace=terminal] #focusBar { background: #3c3836; color: var(--ink); font-size: 1rem; padding: 0; border: 0 }
-[data-workspace=terminal] #focusBar strong { background: #b8bb26; color: #1d2021; padding: .65rem 1rem; text-transform: uppercase }
+[data-workspace=terminal] #focusBar { background: var(--status-bg); color: var(--ink); font-size: 1rem; padding: 0; border: 0 }
+[data-workspace=terminal] #editorAppearance { color: var(--aqua); border-radius: 0 }
+[data-workspace=terminal] #focusBar strong { background: var(--lime); color: var(--status-ink); padding: .65rem 1rem; text-transform: uppercase }
 [data-workspace=terminal] #focusBar strong::before { content: '>_ ' }
-[data-workspace=terminal] #focusBar #focusMode { background: #83a598; color: #1d2021; font-weight: bold }
+[data-workspace=terminal] #focusBar #focusMode { background: var(--blue); color: var(--status-ink); font-weight: bold }
 
+@media (max-width: 960px) {
+    [data-workspace=pocket] #focusBar:has(#screenTest) strong { display: none }
+}
 @media (max-width: 840px) {
+    [data-workspace=pocket] #focusBar { gap: .4rem }
+    [data-workspace=pocket] #focusBar strong { display: none }
     .masthead > .wrap { flex-wrap: wrap; gap: .35rem }
     .masthead .primary { order: 3; width: 100%; justify-content: space-between }
-    #workspaceTheme { margin-left: auto; font-size: 1rem }
     [data-workspace=desktop] .primary.bar { margin-left: 0; font-size: .85rem }
     [data-workspace=desktop] .primary.bar a { flex: 1; justify-content: center; padding-inline: .15rem }
     [data-workspace=desktop] .primary.bar .icon { display: none }
@@ -220,19 +325,24 @@
 @media (max-width: 620px) {
     .masthead .account span { max-width: 7ch }
     .masthead .brand { font-size: 1.3rem }
-    .masthead #workspaceTheme { max-width: 7.5rem; padding-inline: .25rem }
     #focusBar { gap: .25rem; font-size: .8rem }
     #focusBar strong, #focusBar #focusMode .icon, #focusBar #focusInfo::before { display: none }
-    #focusBar #workspaceTheme, #focusBar #focusMode { flex: none; padding-inline: .35rem; font-size: .85rem }
+    #focusBar #workspaceTheme, #focusBar #focusMode { padding-inline: .35rem; font-size: .85rem }
     #focusBar #focusInfo { font-size: .8rem; padding: .35rem }
     [data-workspace=pocket] .manuscript { border-width: .4rem; padding: 1rem; border-radius: .9rem }
-    [data-workspace=pocket] .focus main { --rim: .65rem; width: 100%; height: 100dvh; padding-bottom: calc(4.6rem + env(safe-area-inset-bottom)); border-radius: 1rem }
-    [data-workspace=pocket] .focus .manuscript { padding: 1rem }
+    [data-workspace=pocket] .focus main { --rim: .65rem; --chin: calc(4.6rem + env(safe-area-inset-bottom)); width: 100%; height: 100dvh; border-radius: 1rem }
+    [data-workspace=pocket] .focus .manuscript { padding: 1rem; margin: 0 }
     [data-workspace=pocket] #focusBar { bottom: .35rem }
+    [data-workspace=pocket] .focus main:has(#screenTest) { --chin: calc(5.25rem + env(safe-area-inset-bottom)) }
+    [data-workspace=pocket] #focusBar:has(#screenTest) { flex-wrap: wrap; gap: .2rem }
+    [data-workspace=pocket] #focusBar:has(#screenTest) #focusInfo {
+        flex-basis: 100%; padding: 0; max-width: none; text-align: center;
+    }
+    [data-workspace=pocket] #screenTest { margin: 0 auto 0 0; font-size: .85rem; padding-inline: .35rem }
     [data-workspace=desktop] .desk, [data-workspace=desktop] #writer { padding: .35rem; margin: 1rem -2.5vw }
     [data-workspace=desktop] .shortcuts { gap: .3rem }
     [data-workspace=desktop] .shortcuts button { font-size: .8rem; padding-inline: .35rem }
-    [data-workspace=desktop] .shortcuts .icon { display: none }
+    [data-workspace=desktop] .shortcuts button .icon { display: none }
     [data-workspace=desktop] .filters [role=group] { gap: .15rem; justify-content: start }
     [data-workspace=desktop] .filters [role=group] button { padding-inline: .25rem; font-size: .81rem; flex: 1 0 auto; white-space: nowrap }
     [data-workspace=desktop] .page-head > div:first-child { flex-basis: 100% }
@@ -241,7 +351,18 @@
     [data-workspace=terminal] .shortcuts button { font-size: .9rem }
     :root[data-workspace]:not([data-workspace=kitty]) #paper .overtype-wrapper { --instance-font-size: 17px !important }
 }
+@media (min-width: 421px) and (max-width: 840px) {
+    [data-workspace=pocket] #focusBar:has(#screenTest) #focusMode .icon { display: none }
+}
+@media (max-width: 420px) {
+    #focusBar #focusMode { width: 40px; padding: 0 }
+    #focusBar #focusMode .icon { display: block }
+    #focusBar #focusMode span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+}
 @media (max-width: 370px) {
     .masthead .account span, .masthead .primary .icon { display: none }
-    #focusBar #focusInfo { max-width: 8rem }
+    #focusBar #focusInfo { max-width: 8rem; padding-inline: 0; font-size: .75rem }
+    [data-workspace=pocket] #focusBar:has(#screenTest) > select {
+        flex: 1 1 0; padding-inline: .15rem; font-size: .78rem;
+    }
 }

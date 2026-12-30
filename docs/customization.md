@@ -8,11 +8,11 @@ which published entries to link in the navigation.
 
 ## Workspace themes
 
-**Settings → Workspace** changes only your dashboard and editor. Choose
-**Kitty** (the default) for Auto, Light or Dark appearance, **Pocket** for
+In **Settings → Workspace**, choose **Kitty** (the default), **Pocket** for
 a monochrome LCD, **Desktop** for a retro window or **Terminal** for a
-dark, monospace editor. Kitty remembers your choice per account in this
-browser. It never changes your published site or exports.
+monospace editor. All four support **Light**, **Dark** and **Auto** (follow
+your device). Kitty remembers both choices per account in this browser.
+They affect the dashboard and editor, not your published site or exports.
 
 ## Snippets
 

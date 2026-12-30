@@ -211,18 +211,14 @@
 <section id="workspace">
 <h2>Workspace</h2>
 <p>Choose how Kitty looks while you write. Only this browser changes, not your published site.</p>
+<label>Dashboard appearance{{template "appearance"}}</label>
+<output id="modeStatus" role="status" hidden></output>
 <div class="workspace-grid">
     <label><span class="sample-kitty" aria-hidden="true">Dear reader,</span><input type="radio" name="workspace" value="kitty"> Kitty</label>
     <label><span class="sample-pocket" aria-hidden="true">Dear reader_</span><input type="radio" name="workspace" value="pocket"> Pocket</label>
     <label><span class="sample-desktop" aria-hidden="true">Letter.md</span><input type="radio" name="workspace" value="desktop"> Desktop</label>
     <label><span class="sample-terminal" aria-hidden="true">~/letter.md</span><input type="radio" name="workspace" value="terminal"> Terminal</label>
 </div>
-<label>Dashboard appearance
-  <select id="mode">
-    <option value="auto">Auto (follow device)</option><option value="light">Light</option><option value="dark">Dark</option>
-  </select>
-</label>
-<output id="modeStatus" role="status" hidden></output>
 <div class="stack" id="offline-writing">
     <h3>Offline writing</h3>
     <p>This setting applies <strong>only to this browser profile</strong>. Turn on offline writing separately in other browsers or on other devices.</p>
@@ -294,18 +290,6 @@
       catch { key.select(); button.textContent = 'Select and copy the public key'; }
     };
   }
-  const modePicker = document.querySelector('#mode');
-  modePicker.value = document.documentElement.dataset.mode;
-  modePicker.onchange = () => {
-    applyMode(modePicker.value);
-    document.cookie = `${modeKey}=${modePicker.value}; Path=/; Max-Age=31536000; SameSite=Lax`;
-    try { localStorage.setItem(modeKey, modePicker.value); }
-    catch {
-      const message = document.querySelector('#modeStatus');
-      message.hidden = false;
-      message.textContent = 'Enable browser storage to remember this choice.';
-    }
-  };
   const sections = [...document.querySelectorAll('.settings nav a')];
   const picker = document.querySelector('#sectionPicker');
   for (const link of sections) picker.add(new Option(link.textContent, link.hash));

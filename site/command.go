@@ -110,7 +110,7 @@ func checkInstall() error {
 		}
 	}
 	for _, name := range []string{
-		"assets/kitty.svg", "assets/icons.svg", "assets/reading.svg", "assets/workspace-night.svg",
+		"assets/kitty.svg", "assets/icons.svg", "assets/reading.svg", "assets/workspace-day.svg", "assets/workspace-night.svg",
 		"assets/kitty.webmanifest", "assets/kitty-192.png", "assets/kitty-512.png",
 		"assets/fonts/DepartureMono-Regular.woff2", "assets/fonts/DepartureMono-LICENSE.txt",
 		"assets/css/main.css", "assets/css/studio.css", "assets/css/workspace.css",

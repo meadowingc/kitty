@@ -1,7 +1,7 @@
 // The server prefixes this script with the release-specific cache name.
 importScripts('/assets/js/sync.js');
 const assets = [
-  'kitty.svg', 'icons.svg', 'reading.svg', 'workspace-night.svg', 'fonts/DepartureMono-Regular.woff2',
+  'kitty.svg', 'icons.svg', 'reading.svg', 'workspace-day.svg', 'workspace-night.svg', 'fonts/DepartureMono-Regular.woff2',
   'kitty.webmanifest', 'kitty-192.png', 'kitty-512.png', 'css/main.css', 'css/studio.css', 'css/workspace.css',
   'js/overtype.min.js', 'js/formatting.js', 'js/editor.js', 'js/highlight.js', 'js/wiki.js',
   'js/workspace.js', 'js/library.js', 'js/sync.js'

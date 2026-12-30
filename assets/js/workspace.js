@@ -1,7 +1,6 @@
 (() => {
   const root = document.documentElement;
   const key = modeKey + '-workspace';
-  const picker = () => document.querySelector('#workspaceTheme');
 
   // Keep the same passage in view when changing scroll containers.
   function readingPosition() {
@@ -34,17 +33,17 @@
   function apply(theme) {
     const restore = readingPosition();
     root.dataset.workspace = ['pocket', 'desktop', 'terminal'].includes(theme) ? theme : 'kitty';
-    if (!picker()) return;
-    picker().value = root.dataset.workspace;
+    const select = document.querySelector('#workspaceTheme');
+    if (select) select.value = root.dataset.workspace;
     for (const radio of document.querySelectorAll('#workspace input[name=workspace]')) {
-      radio.checked = radio.value === picker().value;
+      radio.checked = radio.value === root.dataset.workspace;
     }
     resizeEditor(restore);
   }
 
   function choose(event) {
     apply(event.target.value);
-    try { localStorage.setItem(key, picker().value); } catch {}
+    try { localStorage.setItem(key, root.dataset.workspace); } catch {}
   }
 
   function pocketCaret(editor) {
@@ -52,6 +51,7 @@
     const {textarea, wrapper} = editor;
     const caret = document.createElement('span');
     caret.className = 'lcd-caret';
+    caret.setAttribute('aria-hidden', 'true');
     caret.hidden = true;
     const trail = caret.cloneNode();
     trail.className = 'lcd-trail';
@@ -78,6 +78,7 @@
           // Hold the old underline for a beat, then crossfade without delaying input.
           trail.style.left = caret.style.left;
           trail.style.top = caret.style.top;
+          if (root.hasAttribute('data-crt')) trail.dataset.glyph = textarea.value.charAt(pos - 1);
           trail.hidden = false;
           const timing = {delay: 15, duration: 55, fill: 'backwards'};
           caret.animate({opacity: [0, 1]}, timing);
@@ -115,17 +116,32 @@
     if (event.key === key) apply(event.newValue);
   });
   document.addEventListener('DOMContentLoaded', async () => {
-    const select = picker();
-    select.onchange = choose;
-    for (const radio of document.querySelectorAll('#workspace input[name=workspace]')) radio.onchange = choose;
+    for (const control of document.querySelectorAll('#workspaceTheme, #workspace input[name=workspace]')) control.onchange = choose;
     apply(root.dataset.workspace);
 
+    const mode = document.querySelector('#mode');
+    if (mode) {
+      applyMode(root.dataset.mode);
+      mode.onchange = () => {
+        applyMode(mode.value);
+        document.cookie = `${modeKey}=${mode.value}; Path=/; Max-Age=31536000; SameSite=Lax`;
+        try { localStorage.setItem(modeKey, mode.value); }
+        catch {
+          const message = document.querySelector('#modeStatus');
+          if (message) {
+            message.hidden = false;
+            message.textContent = 'Enable browser storage to remember this choice.';
+          }
+        }
+      };
+    }
     const bar = document.querySelector('#focusBar');
     if (!bar) return;
     await window.editorReady;
     if (!document.querySelector('#focusMode')) return;
     pocketCaret(OverType.getInstance('#paper'));
     const focus = document.querySelector('#focusMode');
+    const appearance = document.querySelector('#editorAppearance');
     const status = document.querySelector('#status');
     const count = document.querySelector('#count');
     const info = document.querySelector('#focusInfo');
@@ -141,14 +157,27 @@
     focus.addEventListener('click', () => {
       const active = document.body.classList.contains('focus');
       bar.hidden = !active;
-      if (active) {
-        bar.append(select, focus);
-      } else {
-        document.querySelector('.account').before(select);
-        document.querySelector('.shortcuts').append(focus);
-      }
+      const controls = active ? bar : document.querySelector('.shortcuts');
+      if (appearance) controls.append(appearance);
+      controls.append(focus);
       resizeEditor(restore);
       restore = null;
     });
+    if (location.hash === '#crt') {
+      apply('pocket');
+      const screen = document.createElement('select');
+      screen.id = 'screenTest';
+      screen.setAttribute('aria-label', 'Pocket screen effect');
+      for (const label of ['Original', 'Subtle', 'Medium', 'Retro']) screen.add(new Option(label, label.toLowerCase()));
+      screen.value = root.classList.contains('dark') ? 'medium' : 'subtle';
+      function compare() {
+        if (screen.value === 'original') delete root.dataset.crt;
+        else root.dataset.crt = screen.value;
+      }
+      screen.onchange = compare;
+      bar.querySelector('#workspaceTheme').before(screen);
+      compare();
+      focus.click();
+    }
   });
 })();

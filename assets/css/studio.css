@@ -110,6 +110,7 @@
     --link: var(--accent);
     --strong: var(--ink);
     --em: var(--accent);
+    --syntax: var(--ink);
     --syntax-marker: var(--muted);
     --code: var(--ink);
     --code-bg: var(--wash);

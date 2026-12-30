@@ -607,10 +607,11 @@ func TestTaskShortcutInBrowser(t *testing.T) {
 func TestWorkspaceInBrowser(t *testing.T) {
 	p, app, _ := writingBrowser(t)
 	p.MustSetViewport(1200, 800, 1, false)
-	if got := p.MustElement("#workspaceTheme").MustProperty("value").Str(); got != "kitty" {
-		t.Fatalf("unexpected default workspace %q", got)
+	if !p.MustEval(`() => document.documentElement.dataset.workspace === 'kitty' && !document.querySelector('#workspaceTheme')`).Bool() {
+		t.Fatal("expected the default theme and no theme picker on the dashboard")
 	}
 	p.MustNavigate(app + "/dashboard/entry/new").MustWaitLoad()
+	p.MustElement("#workspaceTheme").MustWaitInvisible()
 	lines := strings.Repeat("Another line of the draft.\n", 60)
 	source := lines + "[[Missing]]\n" + lines
 	p.MustElement("#paper textarea").MustInput(source)
@@ -666,11 +667,67 @@ func TestWorkspaceInBrowser(t *testing.T) {
 		hint.MustWaitInvisible()
 	}
 	p.MustElement("#focusMode").MustClick()
+	p.MustElement("#workspaceTheme").MustWaitInvisible()
 	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
 	p.MustNavigate(app + "/dashboard/settings#workspace")
 	p.MustElement(`#workspace input[value=terminal]:checked`).MustWaitVisible()
 	p.MustElement(`#workspace input[value=kitty]`).MustClick()
 	p.MustElement("#mode").MustWaitVisible()
+}
+
+func TestWorkspaceAppearanceInBrowser(t *testing.T) {
+	p, app, _ := writingBrowser(t)
+	p.MustNavigate(app + "/dashboard/settings#workspace").MustWaitLoad()
+	mode := p.MustElement("#mode")
+	device := func(value string) {
+		t.Helper()
+		if err := (proto.EmulationSetEmulatedMedia{Features: []*proto.EmulationMediaFeature{
+			{Name: "prefers-color-scheme", Value: value},
+		}}).Call(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, theme := range []string{"kitty", "pocket", "desktop", "terminal"} {
+		p.MustElement(`#workspace input[value=` + theme + `]`).MustClick()
+		mode.MustWaitVisible().MustSelect("Light")
+		device("dark")
+		light := p.MustEval(`() => getComputedStyle(document.body).color`).Str()
+		mode.MustSelect("Dark")
+		device("light")
+		dark := p.MustEval(`() => getComputedStyle(document.body).color`).Str()
+		if light == dark {
+			t.Fatalf("%s did not change the writing color", theme)
+		}
+		mode.MustSelect("Auto (follow device)")
+		p.MustWait(`color => getComputedStyle(document.body).color === color`, light)
+		device("dark")
+		p.MustWait(`color => getComputedStyle(document.body).color === color`, dark)
+	}
+	mode.MustSelect("Light")
+	p.MustSetViewport(390, 844, 1, true)
+	p.MustNavigate(app + "/dashboard/entry/new").MustWaitLoad()
+	p.MustElement(".shortcuts #mode").MustSelect("Dark")
+	p.MustWait(`() => document.documentElement.classList.contains('dark') && document.querySelector('#editorAppearance use').getAttribute('href').endsWith('#dark')`)
+	if p.MustElement("#status").MustText() != "Autosave on" {
+		t.Fatal("switching appearance marked the empty draft as edited")
+	}
+	p.MustElement(".shortcuts #mode").MustSelect("Light")
+	p.MustElement("#focusMode").MustClick()
+	p.MustElement("#workspaceTheme").MustWaitVisible().MustSelect("Pocket")
+	if !p.MustEval(`() => document.documentElement.dataset.workspace === 'pocket' &&
+		getComputedStyle(document.body).colorScheme === 'light' && document.documentElement.scrollWidth <= innerWidth`).Bool() {
+		t.Fatal("switching themes in mobile focus mode lost the appearance or overflowed")
+	}
+	p.MustElement("#focusBar #mode").MustSelect("Auto (follow device)")
+	p.MustWait(`() => document.documentElement.classList.contains('dark')`)
+	device("light")
+	p.MustWait(`() => !document.documentElement.classList.contains('dark')`)
+	p.MustElement("#focusMode").MustClick()
+	p.MustElement(".shortcuts #mode").MustSelect("Dark")
+	p.MustNavigate(app + "/dashboard/settings#workspace").MustWaitLoad()
+	if got := p.MustElement("#mode").MustProperty("value").Str(); got != "dark" {
+		t.Fatalf("workspace settings did not reflect the editor choice: %s", got)
+	}
 }
 
 func TestWritingInBrowser(t *testing.T) {
