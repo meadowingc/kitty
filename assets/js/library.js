@@ -141,11 +141,13 @@ const library = (() => {
     rows.sort((a, b) => b.updated - a.updated);
     if (list) {
       const filter = $('#filter');
+      const type = $('#typeFilter');
       const render = () => {
         list.replaceChildren();
         const query = filter.value.trim().toLowerCase();
         for (const row of rows) {
           const d = row.data;
+          if (type?.value && d.type !== type.value) continue;
           if (![d.title, d.tags, d.body, d.type].some(s => s?.toLowerCase().includes(query))) continue;
           const el = $('#localRow').content.cloneNode(true);
           const a = el.querySelector('a');
@@ -156,9 +158,10 @@ const library = (() => {
           list.append(el);
         }
         $('#noEntries').hidden = !!list.childElementCount;
-        $('#noEntries').textContent = query ? 'No matching entries.' : 'Start your first entry. Your draft will sync when you reconnect.';
+        $('#noEntries').textContent = query || type?.value ? 'No matching entries.' : 'Start your first entry. Your draft will sync when you reconnect.';
       };
       filter.oninput = render;
+      if (type) type.onchange = render;
       render();
     }
     if (pending) {

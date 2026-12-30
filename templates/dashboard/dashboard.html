@@ -49,11 +49,11 @@
             <button aria-pressed="false" data-filter="scheduled">Scheduled</button>
             <button aria-pressed="false" data-filter="trash">Trash</button>
         </div>
-        <label class="search">{{template "icon" "search"}}<input id="filter" type="search" aria-label="Search entries" placeholder="Search your writing"></label>
+        {{template "entryFilters" $site.Source.Types}}
     </div>
     <div class="entries">
     {{range .Data.Entries}}
-        <div class="entry" data-body="{{.Current.Body}}" data-state="{{if .Trashed}}trash{{else}}all {{if .Draft}}draft {{end}}{{if .Live}}live {{end}}{{if .Scheduled}}scheduled{{end}}{{end}}" {{if .Trashed}}hidden{{end}}>
+        <div class="entry" data-type="{{.Current.Type}}" data-body="{{.Current.Body}}" data-state="{{if .Trashed}}trash{{else}}all {{if .Draft}}draft {{end}}{{if .Live}}live {{end}}{{if .Scheduled}}scheduled{{end}}{{end}}" {{if .Trashed}}hidden{{end}}>
             {{template "icon" "page"}}
             <div>
                 {{if .Trashed}}<strong>{{or .Current.Title "Untitled"}}</strong>
@@ -108,19 +108,22 @@ menu.onkeydown = e => {
 };
 const search = document.querySelector('#filter');
 if (search) {
+    const type = document.querySelector('#typeFilter');
     const filters = document.querySelectorAll('[data-filter]');
     const entries = document.querySelectorAll('.entry');
     const empty = document.querySelector('.empty-result');
     function filter() {
         const term = search.value.trim().toLowerCase();
-        const state = document.querySelector('[aria-pressed=true]').dataset.filter;
+        const state = document.querySelector('[data-filter][aria-pressed=true]').dataset.filter;
         let shown = 0;
         for (const entry of entries) {
             entry.hidden = !entry.dataset.state.split(' ').includes(state) ||
+                (type.value && entry.dataset.type !== type.value) ||
                 !(entry.textContent.toLowerCase().includes(term) || entry.dataset.body.toLowerCase().includes(term));
             if (!entry.hidden) shown++;
         }
-        empty.textContent = term ? 'No matching entries. Try another word or tag.' :
+        empty.textContent = type.value ? 'No matching entries. Try another type or filter.' :
+            term ? 'No matching entries. Try another word or tag.' :
             state === 'trash' ? 'Trash is empty.' : 'No entries in this view.';
         empty.hidden = shown > 0;
     }
@@ -129,6 +132,7 @@ if (search) {
         filter();
     });
     search.oninput = filter;
+    type.onchange = filter;
     filter();
 }
 </script>

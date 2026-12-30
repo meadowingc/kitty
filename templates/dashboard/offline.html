@@ -16,7 +16,7 @@
     </div>
     <div class="filters bar">
         <output id="offlineStatus" role="status">Opening your library…</output>
-        <label class="search">{{template "icon" "search"}}<input id="filter" type="search" aria-label="Search entries" placeholder="Search your writing"></label>
+        {{template "entryFilters" .Data.Site.Source.Types}}
     </div>
     <div class="entries" id="localEntries"></div>
     <template id="localRow">

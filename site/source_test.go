@@ -12,6 +12,8 @@ import (
 
 func TestSourceRoundTrip(t *testing.T) {
 	src := database.NewSource("books")
+	const starter = "## Reading notes\n\n- \n"
+	src.Types["book"] = database.EntryType{Starter: starter}
 	for i := 0; i < 2003; i++ {
 		r := database.Revision{ID: uuid.NewString(), Type: "post", Path: fmt.Sprintf("books/r%d", i), Title: "Café", Body: "\n---\nbody\n", Published: time.Now().UTC()}
 		src.Entries[r.ID] = &database.Entry{Live: &r}
@@ -34,6 +36,9 @@ func TestSourceRoundTrip(t *testing.T) {
 	}
 	if len(got.Entries) != 2003 || got.Entries[id].Live.Body != src.Entries[id].Live.Body || got.Entries[id].Draft.Body != "private" {
 		t.Fatal("incomplete recovery")
+	}
+	if got.Types["book"].Starter != starter {
+		t.Fatal("recovery changed the starting Markdown")
 	}
 	tree["entries/collision.md"] = tree["entries/"+draft.Path+".md"]
 	if _, _, err := readSource(tree); err == nil {

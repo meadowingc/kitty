@@ -59,6 +59,7 @@ type Source struct {
 	Snippets                   map[string]string `yaml:"-"`
 	Script                     string            `yaml:"-"`
 	Backlinks                  bool
+	LocalBacklinksOnly         bool `yaml:",omitempty"`
 	DisableRename              bool `yaml:",omitempty"`
 	FeedSummary                bool `yaml:",omitempty"`
 	Types                      map[string]EntryType
@@ -68,10 +69,10 @@ type Source struct {
 }
 
 type EntryType struct {
-	Archive, Feed, Search bool
-	ShowFields            bool              `yaml:",omitempty"`
-	Fields                map[string]string `yaml:",omitempty"`
-	Prefix, Layout        string            `yaml:",omitempty"`
+	Archive, Feed, Search   bool
+	ShowFields              bool              `yaml:",omitempty"`
+	Fields                  map[string]string `yaml:",omitempty"`
+	Prefix, Starter, Layout string            `yaml:",omitempty"`
 }
 
 type Entry struct {

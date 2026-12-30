@@ -13,6 +13,7 @@
     <a href="#site">{{template "icon" "pen"}}Site</a>
     <a href="#themes">{{template "icon" "eye"}}Themes</a>
     <a href="#types">{{template "icon" "page"}}Entry types</a>
+    <a href="#media">{{template "icon" "image"}}Media</a>
     <a href="#snippets">{{template "icon" "plus"}}Snippets</a>
     <a href="#domains">{{template "icon" "world"}}Domains</a>
     <a href="#backups">{{template "icon" "download"}}Backups</a>
@@ -40,7 +41,14 @@
         {{end}}{{end}}
     </details>
     <details><summary>Links and RSS</summary>
-        <label><input type="checkbox" name="backlinks" {{if $s.Source.Backlinks}}checked{{end}}> Show links from other entries</label>
+        <label>Backlinks
+            <select name="backlinks">
+                <option value="off" {{if not $s.Source.Backlinks}}selected{{end}}>Off</option>
+                <option value="local" {{if and $s.Source.Backlinks $s.Source.LocalBacklinksOnly}}selected{{end}}>My site only</option>
+                <option value="all" {{if and $s.Source.Backlinks (not $s.Source.LocalBacklinksOnly)}}selected{{end}}>All sites</option>
+            </select>
+            <small>Choose which entries appear under “Links here”. All sites includes other sites hosted on this Kitty instance.</small>
+        </label>
         <label><input type="checkbox" name="feed_summary" {{if $s.Source.FeedSummary}}checked{{end}}> Send only the description in RSS instead of the full entry</label>
         <label><input type="checkbox" name="disable_rename" {{if $s.Source.DisableRename}}checked{{end}}> Keep original wiki link text when renaming entries</label>
     </details>
@@ -75,7 +83,7 @@
 </section>
 <section id="types">
 <h2>Entry types</h2>
-<p>Give each kind of writing its own fields, address and publishing rules.</p>
+<p>Give each kind of writing its own starting content, fields, address and publishing rules.</p>
 <div class="type-list">
 {{range $name, $spec := $s.Source.Types}}
 <details><summary>{{label $name}} <small>{{if $spec.Prefix}}/{{$spec.Prefix}}/ · {{end}}{{len $spec.Fields}} {{if eq (len $spec.Fields) 1}}field{{else}}fields{{end}}</small></summary>
@@ -119,6 +127,36 @@
         <button type="button" class="quiet danger" aria-label="Remove field">{{template "icon" "close"}}</button>
     </div>
 </template>
+</section>
+<section id="media">
+<h2>Media</h2>
+<p>Choose an image to see where it's used.</p>
+<div id="mediaUsage" hidden>
+    <output></output>
+    <progress aria-label="Image storage used"></progress>
+</div>
+<div class="bar" id="mediaTools" hidden>
+    <div role="group" aria-label="Filter images">
+        <button type="button" class="quiet" aria-pressed="true" id="allImages">All images</button>
+        <button type="button" class="quiet" aria-pressed="false" id="unusedImages">Unused</button>
+    </div>
+    <button type="button" class="quiet danger" id="removeUnused">Remove all unused</button>
+</div>
+<output id="mediaStatus" role="status"></output>
+<div id="mediaGrid"></div>
+<button type="button" id="moreImages" hidden>Show more</button>
+<dialog id="mediaDetails" aria-labelledby="mediaTitle">
+    <div class="dialog-head bar">
+        <h2 id="mediaTitle">Image details</h2>
+        <button type="button" class="quiet" id="closeImage">Done</button>
+    </div>
+    <div class="stack">
+        <img alt="Selected upload">
+        <p></p>
+        <ul></ul>
+        <button type="button" class="danger" id="removeImage">Remove image</button>
+    </div>
+</dialog>
 </section>
 <section id="snippets">
 <h2>Snippets</h2>
@@ -262,6 +300,7 @@
 <script src="/assets/js/passkeys.js"></script>
 <script src="/assets/js/highlight.js"></script>
 <script src="/assets/js/types.js"></script>
+<script src="/assets/js/media.js"></script>
 <script>
   const mirror = document.querySelector('#mirror');
   if (mirror) {
@@ -454,6 +493,11 @@
 {{end}}
 {{define "type-fields"}}
     <label>Path prefix<input name="prefix" value="{{.Prefix}}" placeholder="books"></label>
+    <details><summary>Starting content</summary>
+        <textarea name="starter" aria-label="Starting content" rows="6" placeholder="## First impressions&#10;&#10;## Favourite passages">
+{{.Starter}}</textarea>
+        <small>Optional Markdown you can edit in each new entry. Existing entries won't change.</small>
+    </details>
     <div class="field-builder">
         <strong>Fields</strong>
         <label><input aria-label="Fields" name="fields" value="{{range $name,$kind:=.Fields}}{{$name}}:{{$kind}}, {{end}}"><small>Comma-separated name:type pairs. Types: text, number, date, url.</small></label>

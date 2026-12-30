@@ -170,7 +170,10 @@ func backup(ctx context.Context, s database.Site) error {
 			if err := tx.Model(&s).Updates(fields).Error; err != nil {
 				return err
 			}
-			return tx.Delete(&c).Error
+			if err := tx.Delete(&c).Error; err != nil {
+				return err
+			}
+			return pruneMedia(tx, s.ID)
 		}); err != nil {
 			return err
 		}
@@ -492,6 +495,38 @@ func history(w http.ResponseWriter, r *http.Request) {
 	RenderTemplate(w, r, "dashboard/history", data)
 }
 
+func historicalImages(ctx context.Context, s *database.Site, hash string, r *database.Revision) (Tree, error) {
+	missing := revisionImages(r)
+	for _, name := range s.Source.Media {
+		delete(missing, name)
+	}
+	if len(missing) == 0 {
+		return nil, nil
+	}
+	paths, err := git(ctx, s.Repository, "", "ls-tree", "-r", "--name-only", hash, "--", "media")
+	if err != nil {
+		return nil, err
+	}
+	images := Tree{}
+	remaining := limit("MEDIA_BYTES", 250<<20)
+	for path := range strings.SplitSeq(paths, "\n") {
+		name := strings.TrimPrefix(path, "media/")
+		if !missing[name] {
+			continue
+		}
+		data, err := git(ctx, s.Repository, "", "show", hash+":"+path)
+		if err != nil {
+			return nil, err
+		}
+		remaining -= len(data)
+		if remaining < 0 {
+			return nil, errors.New("site storage quota reached")
+		}
+		images[name] = []byte(data)
+	}
+	return images, nil
+}
+
 func restoreRevision(w http.ResponseWriter, r *http.Request) {
 	s := ownSite(w, r)
 	if s == nil {
@@ -515,6 +550,12 @@ func restoreRevision(w http.ResponseWriter, r *http.Request) {
 	}
 	fm.Body = body
 	fm.Published = time.Time{}
+	// Read the snapshot before taking SQLite's write lock.
+	images, err := historicalImages(r.Context(), s, hash, &fm.Revision)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	err = change(s.UserID, func(tx *gorm.DB, current *database.Site) (string, bool, error) {
 		var version uint64
 		if e := current.Source.Entries[fm.ID]; e != nil {
@@ -523,6 +564,12 @@ func restoreRevision(w http.ResponseWriter, r *http.Request) {
 				return "", false, database.ErrConflict
 			}
 			e.Trashed = false
+		}
+		if !slices.Equal(s.Source.Media, current.Source.Media) {
+			return "", false, database.ErrConflict
+		}
+		if err := addMedia(tx, current, images); err != nil {
+			return "", false, err
 		}
 		return "Restore draft: " + fm.Title, false, current.Source.SaveDraft(fm.Revision, version)
 	})

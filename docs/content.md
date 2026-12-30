@@ -19,6 +19,14 @@ RSS and search. Field names and types are fixed once saved. For example,
 Use the arrow next to **New entry** to start a book or another type.
 Change the type in **Entry settings**. Fields appear below the title,
 outside Focus mode. Values are stored as strings and validated on save.
+In **Writing**, use **All types** to narrow the list by entry type. This
+works alongside search and status filters, and with downloaded entries offline.
+
+**Starting content** is optional Markdown copied into new entries of that
+type, such as `## First impressions` and `## Favourite passages` for a book.
+It's yours to edit or delete. Changing the type of a new entry switches the
+starter only until you edit the body. Updating the starter never changes
+existing entries. Unlike a layout, it doesn't wrap the text at publication.
 
 **Show filled fields above the entry** publishes nonempty values without
 requiring code. The Book, Movie and Recipe presets enable it; existing types are unchanged.
@@ -58,6 +66,12 @@ labels are preserved. To retain old wording, check **Keep original wiki
 link text** under Site. Ordinary Markdown URLs aren't rewritten.
 
 ## Permalinks and backlinks
+
+Under **Settings → Site → Links and RSS**, choose which entries appear in
+**Links here**. **My site only** shows links from your own listed entries.
+**All sites** also includes listed entries from other sites on this Kitty
+instance. **Off** hides the section. This controls incoming links on your
+site, not whether other sites show links from you.
 
 **Copy permalink** next to **View live entry** copies the entry's stable
 address on your short site domain, even if you use a custom domain. It

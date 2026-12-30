@@ -69,7 +69,11 @@ func library(w http.ResponseWriter, r *http.Request) {
 			add(id, s.Source.Entries[id])
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	result := map[string]any{
 		"site": s.Repository, "csrf": csrf.Token(r), "entries": entries,
-	})
+	}
+	if len(ids) == 0 {
+		result["media"] = s.Source.Media
+	}
+	writeJSON(w, http.StatusOK, result)
 }

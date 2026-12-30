@@ -32,7 +32,11 @@ var publicTemplate = template.Must(template.New("public").Funcs(template.FuncMap
 type link struct{ URL, Title string }
 type entryRef struct{ origin, id string }
 type references map[entryRef][]link
-type referenceTargets map[string]entryRef
+type referenceTarget struct {
+	entryRef
+	localOnly bool
+}
+type referenceTargets map[string]referenceTarget
 
 type page struct {
 	Site, URL, Title, Language, Date, Image, Description string
@@ -72,6 +76,9 @@ func listed(src database.Source) []*database.Revision {
 
 // Register all addresses before scanning links so publication order doesn't matter.
 func (targets referenceTargets) add(src database.Source, origin, short string) {
+	if !src.Backlinks {
+		return
+	}
 	canonical := strings.ToLower(origin)
 	short = strings.ToLower(short)
 	register := func(path, id string) {
@@ -79,7 +86,7 @@ func (targets referenceTargets) add(src database.Source, origin, short string) {
 		if e == nil || e.Live == nil || e.Live.Unlisted {
 			return
 		}
-		target := entryRef{origin, id}
+		target := referenceTarget{entryRef{origin, id}, src.LocalBacklinksOnly}
 		targets[canonical+"/"+path] = target
 		if short != canonical {
 			targets[short+"/"+path] = target
@@ -115,9 +122,10 @@ func (targets referenceTargets) collect(src database.Source, origin string) refe
 				to, err := base.Parse(string(l.Destination))
 				if err == nil {
 					address := to.Scheme + "://" + strings.ToLower(to.Host) + strings.TrimSuffix(to.Path, "/")
-					if target, ok := targets[address]; ok && !seen[target] {
-						index[target] = append(index[target], link{from, r.Title})
-						seen[target] = true
+					target, ok := targets[address]
+					if ok && (!target.localOnly || target.origin == origin) && !seen[target.entryRef] {
+						index[target.entryRef] = append(index[target.entryRef], link{from, r.Title})
+						seen[target.entryRef] = true
 					}
 				}
 			}
@@ -498,7 +506,12 @@ func activate(tx *gorm.DB, s *database.Site) error {
 		if err != nil {
 			return err
 		}
-		files, err := build(other.Source, media, origin, refs)
+		// Removed images may still be waiting for a history snapshot.
+		active := Tree{}
+		for _, name := range other.Source.Media {
+			active[name] = media[name]
+		}
+		files, err := build(other.Source, active, origin, refs)
 		if err != nil {
 			return err
 		}

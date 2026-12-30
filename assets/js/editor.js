@@ -205,6 +205,8 @@ window.editorReady = (async () => {
     const preview = action === 'preview' || action === 'gemini';
     const tab = preview ? window.open('about:blank', '_blank') : null;
     try {
+      // Opening a starter alone shouldn't create a draft. Explicit saves and previews should.
+      if (!version && !dirty && !pending && body.value) changed();
       clearTimeout(timer);
       if (action !== 'save') {
         busy = true;
@@ -309,6 +311,9 @@ window.editorReady = (async () => {
       conflict = version !== local.version;
     } else if (local && !dirty) localStorage.removeItem(key);
   } catch {}
+  const starter = () => form.elements.type.selectedOptions[0]?.dataset.starter || '';
+  let useStarter = !version && !review && !recovered && params.get('starter') !== 'welcome';
+  if (useStarter) body.value = starter();
   count();
   const wiki = window.wikiHighlighter(wikiTargets, review?.bindings || wikiBindings, review?.unresolved || missingLinks);
   const [editor] = new OverType('#paper', {
@@ -325,6 +330,7 @@ window.editorReady = (async () => {
     onRender: wiki.render,
     onChange(value) {
       if (body.value === value) return;
+      useStarter = false;
       body.value = value;
       count();
       changed();
@@ -411,7 +417,15 @@ window.editorReady = (async () => {
       input.focus();
     };
   }
-  form.oninput = e => { if (e.target.name && e.target !== body) changed(); };
+  form.oninput = e => {
+    if (!e.target.name || e.target === body) return;
+    if (e.target === form.elements.type && useStarter) {
+      body.value = starter();
+      editor.setValue(body.value);
+      count();
+    }
+    changed();
+  };
   form.onsubmit = e => { e.preventDefault(); run('save'); };
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
@@ -628,6 +642,7 @@ window.editorReady = (async () => {
       const {selectionStart, selectionEnd} = input;
       fill(row.data);
       if (input.value !== row.data.body) {
+        useStarter = false;
         editor.setValue(row.data.body);
         input.setSelectionRange(selectionStart, selectionEnd);
         count();

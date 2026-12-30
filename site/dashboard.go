@@ -133,7 +133,9 @@ func DashboardRoutes(r chi.Router) {
 	r.Post("/backup", settings)
 	r.Post("/backup/key", mirrorKey)
 	r.Post("/delete-account", settings)
+	r.Get("/media", mediaLibrary)
 	r.Post("/media", upload)
+	r.Post("/media/remove", removeMedia)
 	r.Get("/media/{name}", privateImage)
 	r.Get("/download/{kind}", download)
 	r.Get("/history", history)
@@ -268,6 +270,7 @@ func edit(w http.ResponseWriter, r *http.Request) {
 	action := r.FormValue("action")
 	var result database.Entry
 	var missing, bindings []string
+	missingMedia := map[string]bool{}
 	err = change(user.ID, func(tx *gorm.DB, s *database.Site) (string, bool, error) {
 		if site := r.Header.Get("X-Kitty-Site"); site != "" && site != s.Repository {
 			return "", false, database.ErrConflict
@@ -277,6 +280,19 @@ func edit(w http.ResponseWriter, r *http.Request) {
 			return "", false, database.ErrConflict
 		}
 		if action == "save" {
+			// Check offline photo dependencies in the same transaction as the
+			// draft so that removal cannot slip between the check and the save.
+			for _, name := range r.PostForm["required_media"] {
+				missingMedia[name] = true
+			}
+			if len(missingMedia) != 0 {
+				for _, name := range s.Source.Media {
+					delete(missingMedia, name)
+				}
+				if len(missingMedia) != 0 {
+					return "", false, errors.New("missing draft photos")
+				}
+			}
 			d := database.Revision{ID: id, Title: strings.TrimSpace(r.FormValue("title")), Body: r.FormValue("body"), Path: strings.Trim(r.FormValue("path"), "/"), Type: r.FormValue("type"), Language: r.FormValue("language"), Description: r.FormValue("description"), Image: r.FormValue("image"), Unlisted: r.FormValue("unlisted") == "on", Discover: r.FormValue("discover") == "on"}
 			var previous *database.Revision
 			if e != nil {
@@ -360,6 +376,10 @@ func edit(w http.ResponseWriter, r *http.Request) {
 		return action + ": " + title, rebuild, nil
 	})
 	if err != nil {
+		if len(missingMedia) != 0 {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"missingMedia": sortedKeys(missingMedia)})
+			return
+		}
 		code := 400
 		if errors.Is(err, database.ErrConflict) {
 			code = 409
@@ -495,7 +515,16 @@ func settings(w http.ResponseWriter, r *http.Request) {
 			if home := src.Entries[src.Home]; src.Home != "" && (home == nil || home.Live == nil || home.Live.Unlisted) {
 				return "", false, errors.New("choose a listed homepage")
 			}
-			src.Backlinks = r.FormValue("backlinks") == "on"
+			switch r.FormValue("backlinks") {
+			case "", "off":
+				src.Backlinks, src.LocalBacklinksOnly = false, false
+			case "local":
+				src.Backlinks, src.LocalBacklinksOnly = true, true
+			case "all", "on": // Older settings forms submitted a checkbox.
+				src.Backlinks, src.LocalBacklinksOnly = true, false
+			default:
+				return "", false, errors.New("choose a valid backlink setting")
+			}
 			src.DisableRename = r.FormValue("disable_rename") == "on"
 			src.FeedSummary = r.FormValue("feed_summary") == "on"
 			return "Update site settings", true, nil

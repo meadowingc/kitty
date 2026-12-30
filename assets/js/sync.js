@@ -40,6 +40,15 @@ const MiB = 1024 * 1024;
 const encoder = new TextEncoder();
 const entryBytes = row => encoder.encode(JSON.stringify(row)).length;
 
+function draftPhotos(data) {
+  const ids = new Set();
+  for (const [key, value] of Object.entries(data)) {
+    if (key !== 'body' && key !== 'image' && !key.startsWith('field_')) continue;
+    for (const [, id] of value.matchAll(/(?:^|[\s("'<=])\/media\/([0-9a-f-]{36})\.webp/g)) ids.add(id);
+  }
+  return ids;
+}
+
 async function writingSpace() {
   let estimate;
   try { estimate = await navigator.storage?.estimate?.(); } catch {}
@@ -68,10 +77,10 @@ function writingStore(site) {
     request.onerror = () => reject(request.error);
   });
 
-  async function transaction(name, mode, fn) {
+  async function transaction(name, mode, fn, extra = []) {
     const db = await opened;
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(name, mode);
+      const tx = db.transaction([name, ...extra], mode);
       const result = fn(tx.objectStore(name));
       tx.oncomplete = () => resolve(result?.result);
       tx.onabort = () => reject(tx.error || new Error('Writing storage unavailable'));
@@ -103,27 +112,50 @@ function writingStore(site) {
       const snapshot = await res.json();
       if (snapshot.site !== site) throw new Error('Sign in to the original account to sync.');
       token = snapshot.csrf;
+      if ('media' in snapshot) {
+        const active = new Set(snapshot.media);
+        const removed = (await store.photoIDs()).filter(id => !active.has(id + '.webp'));
+        if (removed.length) await store.removePhotos(removed);
+      }
       return snapshot.entries;
     }
-    async function uploadImages(row) {
-      for (const [, id] of row.data.body.matchAll(/\/media\/([0-9a-f-]{36})\.webp/g)) {
-        const image = await store.image(id);
-        if (!image) continue;
-        const payload = new FormData();
-        payload.append('image', image.file);
-        const response = await request('media', payload, {'X-Kitty-Upload': id});
-        if (!response.ok) throw new Error('Photo not uploaded. ' + await response.text());
-        await store.removeImage(id);
+    async function upload(id, file) {
+      const payload = new FormData();
+      payload.append('image', file);
+      const response = await request('media', payload, {'X-Kitty-Upload': id});
+      if (!response.ok) throw new Error('Photo not uploaded. ' + await response.text());
+    }
+    async function saveDraft(id, version, data) {
+      const body = new URLSearchParams({...data, action: 'save', version});
+      const photos = draftPhotos(data);
+      for (const key of photos) body.append('required_media', key + '.webp');
+      const save = () => request('entry/' + id, body);
+      const response = await save();
+      if (response.status !== 422) return response;
+      // Another device may have removed an image while this draft was offline.
+      for (const name of (await response.json()).missingMedia) {
+        const key = name.slice(0, -5);
+        const file = photos.has(key) && ((await store.image(key))?.file || await store.photo(key));
+        if (!file) throw new Error('A photo is missing. Replace it or remove its link to sync this draft.');
+        await upload(key, file);
       }
+      const retry = await save();
+      if (retry.status === 422) throw new Error('A photo was removed during sync. Try saving again.');
+      return retry;
     }
     async function syncOne(id) {
       const row = await store.read(id);
       if (!row?.dirty || row.conflict) return row;
       if (!token) await download([id]);
-      await uploadImages(row);
-      const save = (version, data) => request('entry/' + id, new URLSearchParams({...data, action: 'save', version}));
+      const pending = [];
+      for (const key of draftPhotos(row.data)) {
+        const image = await store.image(key);
+        if (!image) continue;
+        await upload(key, image.file);
+        pending.push(key);
+      }
       let data = row.data;
-      let response = await save(row.version, data);
+      let response = await saveDraft(id, row.version, data);
       let saved;
       if (response.status === 409) {
         const remote = (await download([id]))[id];
@@ -137,13 +169,14 @@ function writingStore(site) {
             Object.keys(remote.data).every(key => (data[key] || '') === remote.data[key])) {
           saved = {version: remote.version, wikiBindings: remote.bindings};
         } else {
-          response = await save(remote.version, data);
+          response = await saveDraft(id, remote.version, data);
         }
       }
       if (!saved) {
         if (!response.ok) throw new Error(await response.text() || 'Could not sync this draft.');
         saved = await response.json();
       }
+      for (const key of pending) await store.removeImage(key);
       return store.update(id, current => {
         if (!current) return;
         const next = {...current, version: saved.version, bindings: saved.wikiBindings, unresolved: saved.unresolved};
@@ -175,42 +208,55 @@ function writingStore(site) {
   const quota = error => error.name === 'QuotaExceededError';
   const coverageKey = 'kitty-coverage:' + site;
 
-  // Only offline full-text search needs all the bodies in memory at once.
+  // Keep scans inside the caller's transaction without loading every body at once.
+  function scanEntries(entries, visit, done, range) {
+    const request = entries.getAll(range, 128);
+    request.onsuccess = () => {
+      const rows = request.result;
+      rows.forEach(visit);
+      if (rows.length === 128) scanEntries(entries, visit, done, IDBKeyRange.lowerBound(rows.at(-1).id, true));
+      else done?.();
+    };
+  }
   async function summary() {
     const rows = [];
-    await transaction('entries', 'readonly', entries => {
-      function page(range) {
-        const request = entries.getAll(range, 128);
-        request.onsuccess = () => {
-          for (const row of request.result) {
-            const {id, updated, version, dirty, conflict, data} = row;
-            rows.push({id, updated, version, dirty, conflict: !!conflict,
-              data: {title: data.title, path: data.path, aliases: data.aliases}, bytes: entryBytes(row)});
-          }
-          if (request.result.length === 128) page(IDBKeyRange.lowerBound(request.result.at(-1).id, true));
-        };
-      }
-      page();
-    });
+    await transaction('entries', 'readonly', entries => scanEntries(entries, row => {
+      const {id, updated, version, dirty, conflict, data} = row;
+      rows.push({id, updated, version, dirty, conflict: !!conflict,
+        data: {title: data.title, path: data.path, aliases: data.aliases}, bytes: entryBytes(row)});
+    }));
     return rows;
   }
 
-  // Keep upload originals in a separate store. Only optimized server copies
-  // are disposable, even if an upload and an eviction happen in different tabs.
-  async function trimPhotos(limit, photo) {
+  // Check drafts and delete photos in one transaction, including when another
+  // tab is editing or the service worker is making room for a new thumbnail.
+  async function trimPhotos(limit, photo, removed) {
+    let freed = 0;
     await transaction('photos', 'readwrite', photos => {
       const request = photos.index('used').getAll();
       request.onsuccess = () => {
-        const rows = request.result.filter(row => row.id !== photo?.id);
+        const rows = request.result.filter(row => row.id !== photo?.id && (!removed || removed.has(row.id)));
         let bytes = rows.reduce((sum, row) => sum + row.file.size, photo?.file.size || 0);
-        for (const row of rows) {
-          if (bytes <= limit) break;
-          photos.delete(row.id);
-          bytes -= row.file.size;
+        if (bytes <= limit) {
+          if (photo) photos.put(photo);
+          return;
         }
-        if (photo && bytes <= limit) photos.put(photo);
+        const keep = new Set();
+        scanEntries(photos.transaction.objectStore('entries'), row => {
+          if (row.dirty) for (const id of draftPhotos(row.data)) keep.add(id);
+        }, () => {
+          for (const row of rows) {
+            if (bytes <= limit) break;
+            if (keep.has(row.id)) continue;
+            photos.delete(row.id);
+            freed += row.file.size;
+            bytes -= row.file.size;
+          }
+          if (photo && bytes <= limit) photos.put(photo);
+        });
       };
-    });
+    }, ['entries']);
+    return freed;
   }
   async function photoBytes() {
     return (await all('photos')).reduce((sum, row) => sum + row.file.size, 0);
@@ -255,8 +301,7 @@ function writingStore(site) {
   }
   async function makeRoom(bytes, keep) {
     const photos = await photoBytes();
-    if (photos) await trimPhotos(Math.max(0, photos - bytes));
-    bytes -= photos;
+    if (photos) bytes -= await trimPhotos(Math.max(0, photos - bytes));
     if (bytes <= 0) return;
     const rows = (await summary()).filter(row => !row.dirty && row.id !== keep).sort((a, b) => a.updated - b.updated);
     const discard = [];
@@ -323,8 +368,7 @@ function writingStore(site) {
     const needed = Object.entries(index).reduce((n, [id, item]) => n + (local.get(id)?.dirty ? 0 : item.bytes), 0);
     if (needed > budget && photos) {
       const reclaim = Math.min(photos, Math.ceil((needed - budget) / .8));
-      await trimPhotos(photos - reclaim);
-      budget += reclaim * .8;
+      budget += (await trimPhotos(photos - reclaim)) * .8;
     }
     const selected = new Set();
     const batches = [];
@@ -391,6 +435,7 @@ function writingStore(site) {
     partial: () => localStorage.getItem(coverageKey) === 'partial',
     downloading: () => !['full', 'partial'].includes(localStorage.getItem(coverageKey)),
     photoIDs: () => transaction('photos', 'readonly', store => store.index('used').getAllKeys()),
+    removePhotos: ids => trimPhotos(0, null, new Set(ids)),
     image: id => read(id, 'images'),
     async addImage(row) {
       const {available} = await writingSpace();

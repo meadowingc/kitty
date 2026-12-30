@@ -73,6 +73,7 @@ func updateType(r *http.Request, src *database.Source) error {
 	spec := database.EntryType{
 		Archive: r.FormValue("archive") == "on", Feed: r.FormValue("feed") == "on", Search: r.FormValue("search") == "on",
 		ShowFields: r.FormValue("show_fields") == "on",
+		Starter:    strings.ReplaceAll(r.FormValue("starter"), "\r\n", "\n"),
 		Prefix:     strings.Trim(r.FormValue("prefix"), "/ "), Layout: r.FormValue("template"), Fields: map[string]string{},
 	}
 	for _, pair := range commaList(r.FormValue("fields")) {

@@ -75,3 +75,21 @@ separately. Prefer a smaller image to illegible compression; refuse unsupported
 input clearly. Keep the optimized copy, not the camera original. Only
 published references should cause local files to appear on the public site.
 Test JPEG, PNG, WebP and HEIC with the actual deployed codecs.
+
+**Settings → Media** shows how much of your site's image storage is in
+use. Select an image to see the entries that use it. Removing an image
+from a draft doesn't remove it from the published entry until you publish
+the change. It stays in your library for reuse.
+
+Choose **Unused** to review images you can remove individually or together.
+Kitty checks drafts, published and scheduled versions, trash, site settings
+and the published files. Even a filename in a code example can keep an
+image in use. Sync other devices first: Kitty can't see unsynced drafts on
+another device. If an offline draft uses a removed image, Kitty keeps its
+cached copy and uploads it again when the draft syncs. If the upload fails,
+the draft stays on that device until you retry or remove the image link.
+
+Removal frees space in your library and leaves previous backups intact.
+Restoring an entry from history also restores uploaded images referenced
+by filename in that revision if the snapshot contains them and they fit
+your storage limit.

@@ -230,6 +230,55 @@ func TestBacklinksFollowEntry(t *testing.T) {
 	check(0)
 }
 
+func TestBacklinkScope(t *testing.T) {
+	alice := newFixture(t)
+	alice.signup("alice")
+	bob := &fixture{t: t, router: alice.router, host: alice.host}
+	bob.signup("bob")
+	publish := func(f *fixture, title, body string) {
+		t.Helper()
+		path := "/dashboard/entry/" + uuid.NewString()
+		f.request(f.host, path, url.Values{
+			"action": {"save"}, "version": {"0"}, "type": {"post"}, "title": {title}, "body": {body},
+		}, 200)
+		f.request(f.host, path, url.Values{"action": {"publish"}, "version": {"1"}}, 200)
+	}
+	const settings = "/dashboard/settings"
+	publish(alice, "Garden", "Hello")
+	publish(alice, "Plants", "[[Garden]]")
+	// Bob's preference must not suppress outgoing references to Alice.
+	bob.request(bob.host, settings, url.Values{"section": {"site"}, "title": {"Bob"}, "backlinks": {"off"}}, 303)
+	publish(bob, "Reading", "[Garden](https://alice.k.example.org/garden/)")
+	for _, tc := range []struct {
+		scope         string
+		local, remote bool
+	}{
+		{"local", true, false},
+		{"off", false, false},
+		{"all", true, true},
+	} {
+		alice.request(alice.host, settings, url.Values{"section": {"site"}, "title": {"Alice"}, "backlinks": {tc.scope}}, 303)
+		if !strings.Contains(alice.request(alice.host, settings, nil, 200).Body.String(), `value="`+tc.scope+`" selected`) {
+			t.Fatalf("settings did not retain %q", tc.scope)
+		}
+		data := alice.request(alice.host, "/dashboard/download/published", nil, 200).Body.Bytes()
+		archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"html/garden/index.html", "gemini/garden/index.gmi"} {
+			page, err := fs.ReadFile(archive, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Contains(page, []byte("https://alice.k.example.org/plants/")) != tc.local ||
+				bytes.Contains(page, []byte("https://bob.k.example.org/reading/")) != tc.remote {
+				t.Fatalf("wrong backlinks in %s with scope %q", name, tc.scope)
+			}
+		}
+	}
+}
+
 func TestPermalinkVisibility(t *testing.T) {
 	f := newFixture(t)
 	f.signup("alice")
@@ -338,6 +387,45 @@ func TestAccountBoundary(t *testing.T) {
 	phone.request(phone.host, "/dashboard/library", nil, 303)
 	f.request(f.host, "/dashboard/library", nil, 200)
 	f.signup("bob")
+}
+
+func TestRemoveUnusedMedia(t *testing.T) {
+	f := newFixture(t)
+	f.signup("alice")
+	var s database.Site
+	db := database.GetDB()
+	if err := db.First(&s).Error; err != nil {
+		t.Fatal(err)
+	}
+	image := func() string {
+		name := uuid.NewString() + ".webp"
+		s.Source.Media = append(s.Source.Media, name)
+		if err := db.Create(&database.Media{SiteID: s.ID, Name: name, Data: []byte("image")}).Error; err != nil {
+			t.Fatal(err)
+		}
+		return name
+	}
+	live, draft, scheduled, trash, starter, unused := image(), image(), image(), image(), image(), image()
+	s.Source.Entries["one"] = &database.Entry{
+		Live:      &database.Revision{Body: "![photo](/media/" + live + ")"},
+		Draft:     &database.Revision{Image: "/media/" + draft},
+		Scheduled: &database.Revision{Fields: map[string]string{"cover": "/media/" + scheduled}},
+	}
+	s.Source.Entries["two"] = &database.Entry{Trashed: true, Draft: &database.Revision{Body: "/media/" + trash}}
+	s.Source.Types["book"] = database.EntryType{Starter: "/media/" + starter}
+	if err := db.Save(&s).Error; err != nil {
+		t.Fatal(err)
+	}
+	const remove = "/dashboard/media/remove"
+	for _, used := range []string{live, draft, scheduled, trash, starter, uuid.NewString() + ".webp"} {
+		f.request(f.host, remove, url.Values{"name": {unused, used}}, 409)
+	}
+	f.request(f.host, "/dashboard/media/"+unused, nil, 200)
+	f.request(f.host, remove, url.Values{"name": {unused}}, 204)
+	f.request(f.host, "/dashboard/media/"+unused, nil, 404)
+	if got := f.request(f.host, "/dashboard/media", nil, 200).Body.String(); strings.Contains(got, unused) || !strings.Contains(got, live) {
+		t.Fatalf("unexpected image list: %s", got)
+	}
 }
 
 func TestWritingLibrary(t *testing.T) {

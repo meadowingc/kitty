@@ -127,6 +127,57 @@ func TestGitAndStaticRecovery(t *testing.T) {
 	}
 }
 
+func TestRemovedImageHistory(t *testing.T) {
+	t.Setenv("KITTY_HISTORY_DIR", t.TempDir())
+	t.Setenv("KITTY_DB_PATH", filepath.Join(t.TempDir(), "test.db"))
+	t.Setenv("KITTY_REQUIRE_DATABASE", "false")
+	t.Cleanup(database.CloseDB)
+	user := database.User{Username: "writer"}
+	if err := database.Register(&user); err != nil {
+		t.Fatal(err)
+	}
+	name := uuid.NewString() + ".webp"
+	old := &database.Revision{Body: "![photo](/media/" + name + ")"}
+	data := []byte("image bytes\n")
+	if err := change(user.ID, func(tx *gorm.DB, s *database.Site) (string, bool, error) {
+		return "Upload image", false, addMedia(tx, s, Tree{name: data})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := change(user.ID, func(tx *gorm.DB, s *database.Site) (string, bool, error) {
+		s.Source.Media = nil
+		return "Remove unused images", false, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var s database.Site
+	db := database.GetDB()
+	// The removal happened before even the upload snapshot reached Git.
+	for range 3 {
+		if err := db.First(&s).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := backup(t.Context(), s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if media, err := loadMedia(db, s.ID); err != nil || len(media) != 0 {
+		t.Fatalf("storage not reclaimed after snapshots drained: %v, %v", media, err)
+	}
+	images, err := historicalImages(t.Context(), &s, s.LastCommit, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := change(user.ID, func(tx *gorm.DB, current *database.Site) (string, bool, error) {
+		return "Restore draft", false, addMedia(tx, current, images)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if media, err := loadMedia(db, s.ID); err != nil || !bytes.Equal(media[name], data) {
+		t.Fatalf("image not recovered from history: %v, %v", media, err)
+	}
+}
+
 func TestPhoneAndScreenshot(t *testing.T) {
 	if _, err := exec.LookPath("magick"); err != nil {
 		t.Skip("optional ImageMagick not installed")

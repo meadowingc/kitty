@@ -116,7 +116,7 @@ func checkInstall() error {
 		"assets/css/main.css", "assets/css/studio.css", "assets/css/workspace.css",
 		"assets/js/overtype.min.js", "assets/js/editor.js", "assets/js/formatting.js", "assets/js/passkeys.js",
 		"assets/js/highlight.js", "assets/js/wiki.js", "assets/js/workspace.js",
-		"assets/js/worker.js", "assets/js/library.js", "assets/js/sync.js",
+		"assets/js/worker.js", "assets/js/library.js", "assets/js/sync.js", "assets/js/media.js",
 		"templates/layout.html", "templates/demo.html", "templates/dashboard/editor.html",
 		"templates/dashboard/admin.html", "templates/dashboard/settings.html",
 		"templates/dashboard/offline.html", "templates/dashboard/dashboard.html",

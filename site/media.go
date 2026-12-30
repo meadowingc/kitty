@@ -10,8 +10,10 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -136,15 +138,18 @@ func upload(w http.ResponseWriter, r *http.Request) {
 		if slices.Contains(s.Source.Media, name) {
 			return "", false, nil
 		}
-		var used int
-		if err := tx.Model(&database.Media{}).Select("COALESCE(SUM(length(data)),0)").Where("site_id=?", s.ID).Scan(&used).Error; err != nil {
-			return "", false, err
+		// A cached WebP can be the exact copy still held for a queued backup.
+		// Don't replace it with a second, lossy encoding under the same name.
+		if r.Header.Get("X-Kitty-Upload") != "" && http.DetectContentType(data) == "image/webp" && !bytes.Equal(data, image) {
+			var count int64
+			if err := tx.Model(&database.Media{}).Where("site_id=? AND name=? AND data=?", s.ID, name, data).Count(&count).Error; err != nil {
+				return "", false, err
+			}
+			if count != 0 {
+				image = data
+			}
 		}
-		if used+len(image) > limit("MEDIA_BYTES", 250<<20) {
-			return "", false, errors.New("site storage quota reached")
-		}
-		s.Source.Media = append(s.Source.Media, name)
-		return "Upload image", false, tx.Create(&database.Media{SiteID: s.ID, Name: name, Data: image}).Error
+		return "Upload image", false, addMedia(tx, s, Tree{name: image})
 	})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -159,7 +164,8 @@ func privateImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var image database.Media
-	if database.GetDB().Where("site_id=? AND name=?", s.ID, chi.URLParam(r, "name")).First(&image).Error != nil {
+	name := chi.URLParam(r, "name")
+	if !slices.Contains(s.Source.Media, name) || database.GetDB().Where("site_id=? AND name=?", s.ID, name).First(&image).Error != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -167,4 +173,194 @@ func privateImage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Kitty-Site", s.Repository)
 	w.Header().Set("Content-Type", "image/webp")
 	w.Write(image.Data)
+}
+
+func addMedia(tx *gorm.DB, s *database.Site, images Tree) error {
+	if len(images) == 0 {
+		return nil
+	}
+	var used int
+	if err := tx.Model(&database.Media{}).Select("COALESCE(SUM(length(data)),0)").
+		Where("site_id=? AND name IN (SELECT value FROM sites, json_each(sites.source, '$.Media') WHERE sites.id=?)", s.ID, s.ID).
+		Scan(&used).Error; err != nil {
+		return err
+	}
+	for _, name := range sortedKeys(images) {
+		data := images[name]
+		used += len(data)
+		if used > limit("MEDIA_BYTES", 250<<20) {
+			return errors.New("site storage quota reached")
+		}
+		// A pending snapshot may still need the original bytes under this name.
+		var existing database.Media
+		if err := tx.Where("site_id=? AND name=?", s.ID, name).Limit(1).Find(&existing).Error; err != nil {
+			return err
+		}
+		if existing.SiteID == 0 {
+			if err := tx.Create(&database.Media{SiteID: s.ID, Name: name, Data: data}).Error; err != nil {
+				return err
+			}
+		} else if !bytes.Equal(existing.Data, data) {
+			return errors.New("image name already in use")
+		}
+		s.Source.Media = append(s.Source.Media, name)
+	}
+	return nil
+}
+
+// Queued snapshots contain names, not bytes. Once the queue drains, only
+// images in the current source still need to be kept in SQLite.
+func pruneMedia(tx *gorm.DB, siteID uint) error {
+	return tx.Where(`site_id=? AND NOT EXISTS (SELECT 1 FROM changes WHERE site_id=?)
+		AND name NOT IN (SELECT value FROM sites, json_each(sites.source, '$.Media') WHERE sites.id=? AND value IS NOT NULL)`,
+		siteID, siteID, siteID).Delete(&database.Media{}).Error
+}
+
+type mediaUse struct {
+	ID       string   `json:"id,omitempty"`
+	Title    string   `json:"title"`
+	Trash    bool     `json:"trash,omitempty"`
+	Versions []string `json:"versions,omitempty"`
+}
+
+type mediaItem struct {
+	Name  string     `json:"name"`
+	Bytes int        `json:"bytes"`
+	Uses  []mediaUse `json:"uses"`
+}
+
+var mediaName = regexp.MustCompile(`[0-9a-f-]{36}\.webp`)
+
+// Be conservative: even a literal filename in Markdown or a snippet may be reused later.
+func imageNames(texts ...string) map[string]bool {
+	names := map[string]bool{}
+	for _, text := range texts {
+		for _, name := range mediaName.FindAllString(text, -1) {
+			names[name] = true
+		}
+	}
+	return names
+}
+
+func revisionImages(r *database.Revision) map[string]bool {
+	texts := []string{r.Body, r.Image}
+	for _, value := range r.Fields {
+		texts = append(texts, value)
+	}
+	return imageNames(texts...)
+}
+
+func mediaUses(tx *gorm.DB, s *database.Site) (map[string][]mediaUse, error) {
+	uses := map[string][]mediaUse{}
+	for _, id := range sortedKeys(s.Source.Entries) {
+		e := s.Source.Entries[id]
+		versions := map[string][]string{}
+		add := func(r *database.Revision, label string) {
+			if r == nil {
+				return
+			}
+			for name := range revisionImages(r) {
+				versions[name] = append(versions[name], label)
+			}
+		}
+		add(e.Draft, "Draft")
+		add(e.Live, "Published")
+		add(e.Scheduled, "Scheduled")
+		for name, labels := range versions {
+			uses[name] = append(uses[name], mediaUse{ID: id, Title: e.Current().Title, Trash: e.Trashed, Versions: labels})
+		}
+	}
+	texts := []string{s.Source.Header, s.Source.CSS, s.Source.Script}
+	for _, code := range s.Source.Snippets {
+		texts = append(texts, code)
+	}
+	for _, spec := range s.Source.Types {
+		texts = append(texts, spec.Starter, spec.Layout)
+	}
+	for name := range imageNames(texts...) {
+		uses[name] = append(uses[name], mediaUse{Title: "Site settings"})
+	}
+	// Also protect images included by generated Markdown, e.g. a Lua layout.
+	var paths []string
+	if err := tx.Model(&database.File{}).Where("site_id=? AND name LIKE 'html/media/%'", s.ID).Pluck("name", &paths).Error; err != nil {
+		return nil, err
+	}
+	for _, path := range paths {
+		name := strings.TrimPrefix(path, "html/media/")
+		if len(uses[name]) == 0 {
+			uses[name] = []mediaUse{{Title: "Published site"}}
+		}
+	}
+	return uses, nil
+}
+
+func mediaLibrary(w http.ResponseWriter, r *http.Request) {
+	s := ownSite(w, r)
+	if s == nil {
+		return
+	}
+	tx := database.GetDB()
+	uses, err := mediaUses(tx, s)
+	var rows []struct {
+		Name  string
+		Bytes int
+	}
+	if err != nil || tx.Model(&database.Media{}).Select("name, length(data) AS bytes").Where("site_id=?", s.ID).Scan(&rows).Error != nil {
+		http.Error(w, "Could not load images", http.StatusInternalServerError)
+		return
+	}
+	sizes := map[string]int{}
+	for _, row := range rows {
+		sizes[row.Name] = row.Bytes
+	}
+	items := make([]mediaItem, 0, len(s.Source.Media))
+	for _, name := range s.Source.Media {
+		items = append(items, mediaItem{Name: name, Bytes: sizes[name], Uses: uses[name]})
+	}
+	slices.Reverse(items)
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, 200, map[string]any{"images": items, "limit": limit("MEDIA_BYTES", 250<<20)})
+}
+
+func removeMedia(w http.ResponseWriter, r *http.Request) {
+	user := signedInUser(w, r)
+	if user == nil {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Invalid image selection", http.StatusBadRequest)
+		return
+	}
+	names := r.PostForm["name"]
+	if len(names) == 0 {
+		http.Error(w, "Choose an unused image", http.StatusBadRequest)
+		return
+	}
+	err := change(user.ID, func(tx *gorm.DB, s *database.Site) (string, bool, error) {
+		if site := r.Header.Get("X-Kitty-Site"); site != "" && site != s.Repository {
+			return "", false, database.ErrConflict
+		}
+		uses, err := mediaUses(tx, s)
+		if err != nil {
+			return "", false, err
+		}
+		remove := map[string]bool{}
+		for _, name := range names {
+			if len(uses[name]) != 0 {
+				return "", false, errors.New("an image is now in use; refresh Media and try again")
+			}
+			remove[name] = true
+		}
+		before := len(s.Source.Media)
+		s.Source.Media = slices.DeleteFunc(s.Source.Media, func(name string) bool { return remove[name] })
+		if before-len(s.Source.Media) != len(remove) {
+			return "", false, errors.New("image list changed; refresh Media and try again")
+		}
+		return "Remove unused images", false, nil
+	})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

@@ -312,6 +312,92 @@ func TestOfflineWritingInBrowser(t *testing.T) {
 	}
 }
 
+func TestOfflineReusedPhotoInBrowser(t *testing.T) {
+	if _, err := exec.LookPath("magick"); err != nil {
+		t.Skip("optional ImageMagick not installed")
+	}
+	var cut atomic.Bool
+	p, app, _ := browserWithNetwork(t, &cut)
+	path := p.MustEval(`async () => {
+		const body = new FormData();
+		body.append('image', await (await fetch('/assets/kitty-192.png')).blob(), 'kitty.png');
+		const res = await fetch('/dashboard/media', {method:'POST', body,
+			headers:{'X-CSRF-Token':document.querySelector('meta[name=csrf-token]').content}});
+		return (await res.json()).url;
+	}`).Str()
+	p.MustNavigate(app + "/dashboard/settings#workspace")
+	p.MustElement("#offlineToggle").MustClick()
+	p.MustElementR("#offlineStatus", "Available offline").MustWaitVisible()
+	p.MustWait(`() => !!navigator.serviceWorker.controller`)
+	p.MustNavigate(app + "/dashboard/settings#media")
+	p.MustWait(`() => document.querySelector('#mediaGrid img')?.naturalWidth > 0`)
+	p.MustEval(`() => library.sync.locked(() => {})`)
+	network := func(offline bool) {
+		t.Helper()
+		if err := (proto.NetworkEmulateNetworkConditions{Offline: offline, DownloadThroughput: -1, UploadThroughput: -1}).Call(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cut.Store(true)
+	network(true)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	p.MustElement("#title").MustInput("Train notes")
+	p.MustElement("#imageButton").MustClick()
+	p.MustElement("#alt").MustInput("Kitty")
+	p.MustElement(".gallery button").MustClick()
+	p.MustWait(`path => document.querySelector('#body').value.includes(path) && document.querySelector('#status').textContent === 'Saved locally'`, path)
+
+	// A separate browser profile cannot see the offline draft.
+	cut.Store(false)
+	other := p.Browser().MustIncognito()
+	defer other.MustClose()
+	q := other.MustPage().Timeout(15 * time.Second)
+	q.MustNavigate(app + "/signin")
+	q.MustElement("#username").MustInput("alice")
+	q.MustElement("#password").MustInput("hello-browser")
+	q.MustElement("button[type=submit]").MustClick()
+	q.MustElement(".new-entry")
+	q.MustNavigate(app + "/dashboard/settings#media")
+	q.MustElement("#unusedImages").MustClick()
+	q.MustEval(`() => { window.confirm = () => true }`)
+	q.MustElement("#removeUnused").MustClick()
+	q.MustElementR("#mediaStatus", "No images").MustWaitVisible()
+
+	p.MustActivate()
+	// The first attempt to restore the image fails. A library refresh and
+	// cache pressure must not evict it before the writer can retry.
+	p.MustEval(`() => {
+		const send = window.fetch;
+		window.fetch = (url, options) => {
+			if (url === '/dashboard/media' && options?.method === 'POST') {
+				window.fetch = send;
+				return Promise.resolve(new Response('site storage quota reached', {status:400}));
+			}
+			return send(url, options);
+		};
+	}`)
+	network(false)
+	p.MustElementR("#writerError", "site storage quota reached").MustWaitVisible()
+	if !p.MustEval(`async path => {
+		await library.sync.pull();
+		const store = library.store;
+		navigator.storage.estimate = async () => ({quota:100000, usage:86000});
+		await store.cachePhoto('unrelated', new Blob([new Uint8Array(1200)]));
+		delete navigator.storage.estimate;
+		return (await store.all())[0].dirty && !!await store.photo(path.slice(7, -5)) &&
+			document.querySelector('#status').textContent === 'Saved locally';
+	}`, path).Bool() {
+		t.Fatal("failed recovery did not preserve the local draft and its photo")
+	}
+	p.MustElement("[data-action=save]").MustClick()
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+	q.MustActivate().MustReload().MustWaitLoad()
+	q.MustWait(`path => document.querySelector('#mediaGrid img')?.naturalWidth > 0 &&
+		document.querySelector('#mediaGrid img').getAttribute('src') === '/dashboard' + path`, path)
+	q.MustElement("#mediaGrid button").MustClick()
+	q.MustElementR("#mediaDetails li", "Train notes · Draft").MustWaitVisible()
+}
+
 func TestOfflineTypingDuringSyncInBrowser(t *testing.T) {
 	p, app, _ := offlineBrowser(t)
 	p.MustNavigate(app + "/dashboard/entry/new")
@@ -500,6 +586,44 @@ func TestOfflineMergeInBrowser(t *testing.T) {
 	other.MustWait(`() => document.querySelector('#paper textarea')?.value === 'Dawn\n\nSunset'`)
 }
 
+func TestMediaInBrowser(t *testing.T) {
+	if _, err := exec.LookPath("magick"); err != nil {
+		t.Skip("optional ImageMagick not installed")
+	}
+	p, app, _ := writingBrowser(t)
+	p.MustSetViewport(390, 800, 1, true)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	p.MustElement("#title").MustInput("Field notes")
+	p.MustElement("#imageButton").MustClick()
+	p.MustElement("#upload").MustSetFiles("assets/kitty-192.png")
+	p.MustElement("#alt").MustInput("Kitty")
+	p.MustElement("#insertFile").MustClick()
+	p.MustWait(`() => document.querySelector('#body').value.includes('![Kitty](/media/') && document.querySelector('#status').textContent === 'Saved'`)
+	p.MustNavigate(app + "/dashboard/settings#media")
+	p.MustElement("#mediaGrid button").MustClick()
+	p.MustElementR("#mediaDetails a", "Field notes").MustWaitVisible()
+	if !p.MustElement("#removeImage").MustProperty("hidden").Bool() {
+		t.Fatal("offered to remove an image used in a draft")
+	}
+	p.MustElement("#mediaDetails a").MustClick()
+	p.MustElement("#paper textarea").MustSelectAllText().MustInput("Text only")
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+	p.MustNavigate(app + "/dashboard/settings#media")
+	p.MustElement("#unusedImages").MustClick()
+	p.MustElement("#mediaGrid button").MustClick()
+	if p.MustEval(`() => document.documentElement.scrollWidth > innerWidth`).Bool() {
+		t.Fatal("image manager overflows a phone screen")
+	}
+	p.MustEval(`() => { window.confirm = () => false }`)
+	p.MustElement("#removeImage").MustClick()
+	p.MustElement("#closeImage").MustClick()
+	p.MustEval(`() => { window.confirm = () => true }`)
+	p.MustElement("#removeUnused").MustClick()
+	p.MustWait(`() => document.querySelector('#mediaStatus').textContent === 'No images uploaded yet.'`)
+	p.MustReload()
+	p.MustWait(`() => document.querySelector('#mediaUsage output')?.textContent.startsWith('0 KB')`)
+}
+
 func TestEntryTypesInBrowser(t *testing.T) {
 	p, app, origin := writingBrowser(t)
 	p.MustElement(".new-entry summary").MustClick()
@@ -507,6 +631,9 @@ func TestEntryTypesInBrowser(t *testing.T) {
 	p.MustElement(`[data-starter=book]`).MustClick()
 	p.MustElement("#newType .add-field").MustClick()
 	p.MustElement("#newType .field-row:last-child input").MustInput("Original language")
+	starter := "## First impressions\n\n## Quotes & notes\n\n"
+	p.MustElementR("#newType summary", "Starting content").MustClick()
+	p.MustElement("#newType [name=starter]").MustInput(starter)
 	p.MustElement("#newType .primary").MustClick()
 	p.MustElement("#types .notice").MustWaitVisible()
 	p.MustSetViewport(390, 844, 1, true)
@@ -518,6 +645,9 @@ func TestEntryTypesInBrowser(t *testing.T) {
 	p.MustNavigate(app + "/dashboard")
 	p.MustElement(".new-entry summary").MustClick()
 	p.MustElement(`a[href="/dashboard/entry/new?type=book"]`).MustClick()
+	if got := p.MustElement("#paper textarea").MustProperty("value").Str(); got != starter {
+		t.Fatalf("expected editable starting Markdown, got %q", got)
+	}
 	p.MustElement(`[name=field_book_author]`).MustInput("Ursula K. Le Guin")
 	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
 	p.MustReload()
@@ -527,7 +657,11 @@ func TestEntryTypesInBrowser(t *testing.T) {
 	}
 	p.MustElement(`[name=field_book_original_language]`).MustInput("English")
 	p.MustElement("#title").MustInput("A Wizard of Earthsea")
-	p.MustElement("#paper textarea").MustInput("My review")
+	body := p.MustElement("#paper textarea")
+	if body.MustProperty("value").Str() != starter {
+		t.Fatal("saving only the author lost the starter")
+	}
+	body.MustSelectAllText().MustInput("My review")
 	p.MustElement("#focusMode").MustClick()
 	p.MustElement(`[data-fields=book]`).MustWaitInvisible()
 	p.MustElement("#focusMode").MustClick()
@@ -536,8 +670,62 @@ func TestEntryTypesInBrowser(t *testing.T) {
 	p.MustNavigate(origin + "/books/a-wizard-of-earthsea/")
 	got := p.MustElement("article").MustText()
 	if !strings.Contains(got, "Author: Ursula K. Le Guin") || !strings.Contains(got, "Original language: English") ||
-		strings.Contains(got, "Rating:") || !strings.Contains(got, "My review") {
+		strings.Contains(got, "Rating:") || !strings.Contains(got, "My review") || strings.Contains(got, "First impressions") {
 		t.Fatal(got)
+	}
+	p.MustNavigate(app + "/dashboard")
+	p.MustElement("#typeFilter").MustSelect("Post")
+	p.MustElement(".empty-result").MustWaitVisible()
+	p.MustElement("#typeFilter").MustSelect("Book")
+	p.MustElement("[data-filter=draft]").MustClick()
+	p.MustElement(".empty-result").MustWaitVisible()
+	p.MustElement("[data-filter=live]").MustClick()
+	p.MustElementR(".entry-title", "Earthsea").MustWaitVisible()
+	p.MustElement("#filter").MustInput("unrelated")
+	p.MustElement(".empty-result").MustWaitVisible()
+	if p.MustEval(`() => document.documentElement.scrollWidth > innerWidth`).Bool() {
+		t.Fatal("filters overflow the mobile dashboard")
+	}
+}
+
+func TestOfflineEntryTypesInBrowser(t *testing.T) {
+	p, app, disconnect := offlineBrowser(t)
+	p.MustEval(`async () => {
+		const res = await fetch('/dashboard/type', {
+			method:'POST', headers:{'X-CSRF-Token':document.querySelector('meta[name=csrf-token]').content},
+			body:new URLSearchParams({name:'page', starter:'## Notes', search:'on'})
+		});
+		if (!res.ok) throw Error(await res.text());
+	}`)
+	p.MustNavigate(app + "/dashboard")
+	p.MustWaitLoad()
+	// Let the dashboard finish caching the updated offline editor before disconnecting.
+	p.MustEval(`() => library.sync.locked(() => {})`)
+	disconnect(true)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	p.MustElement("#detailsButton").MustClick()
+	p.MustElement("[name=type]").MustSelect("Page")
+	p.MustElement("#details [data-close]").MustClick()
+	body := p.MustElement("#paper textarea")
+	if body.MustProperty("value").Str() != "## Notes" {
+		t.Fatal("switching a new entry to Page did not apply the offline starter")
+	}
+	body.MustSelectAllText().MustInput("My own notes")
+	p.MustElement("#detailsButton").MustClick()
+	p.MustElement("[name=type]").MustSelect("Post").MustSelect("Page")
+	p.MustElement("#details [data-close]").MustClick()
+	if body.MustProperty("value").Str() != "My own notes" {
+		t.Fatal("switching types overwrote writing")
+	}
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved locally'`)
+	p.MustNavigate(app + "/dashboard")
+	p.MustElement("#localEntries .entry-title").MustWaitVisible()
+	p.MustElement("#typeFilter").MustSelect("Post")
+	p.MustElement("#noEntries").MustWaitVisible()
+	p.MustElement("#typeFilter").MustSelect("Page")
+	p.MustElement("#localEntries .entry-title").MustClick()
+	if p.MustElement("#paper textarea").MustProperty("value").Str() != "My own notes" {
+		t.Fatal("reopening an unsynced draft replaced it with the starter")
 	}
 }
 

@@ -63,7 +63,9 @@
         <div class="stack">
             <p>Changes save to your draft automatically.</p>
             <p id="detailsError" role="alert" hidden></p>
-            <label>Type <select name="type">{{range $type, $spec := .Data.Site.Source.Types}}<option value="{{$type}}" data-archive="{{$spec.Archive}}" {{if eq $type $r.Type}}selected{{end}}>{{label $type}}{{if $spec.Archive}} · archive{{end}}{{if $spec.Feed}} · RSS{{end}}</option>{{end}}</select></label>
+            <label>Type <select name="type">{{range $type, $spec := .Data.Site.Source.Types}}
+                <option value="{{$type}}" data-archive="{{$spec.Archive}}" {{if and (not $e.Version) $spec.Starter}}data-starter="{{$spec.Starter}}"{{end}} {{if eq $type $r.Type}}selected{{end}}>{{label $type}}{{if $spec.Archive}} · archive{{end}}{{if $spec.Feed}} · RSS{{end}}</option>
+            {{end}}</select></label>
             <label>Path <input name="path" placeholder="From title on publish" value="{{$r.Path}}" autocapitalize="none"><small>{{origin .Data.Site}}/<span id="pathExample">{{$r.Path}}</span></small></label>
             <label>Tags <input name="tags" list="known" placeholder="Comma separated" value="{{join $r.Tags ", "}}"></label>
             <label>Wiki link aliases<input name="aliases" value="{{join $r.Aliases ", "}}" placeholder="Other names, comma separated"></label>
