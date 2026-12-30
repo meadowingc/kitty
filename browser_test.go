@@ -50,7 +50,9 @@ func browserWithNetwork(t *testing.T, disconnected *atomic.Bool) (*rod.Page, str
 		router.ServeHTTP(w, r)
 	})
 	srv.Start()
-	l := launcher.New().Headless(true)
+	// Keep Rod on the active document during rapid dashboard/editor navigation.
+	// This does not disable the service worker or its offline caches.
+	l := launcher.New().Headless(true).Set("disable-back-forward-cache")
 	browser := rod.New().ControlURL(l.MustLaunch()).MustConnect()
 	t.Cleanup(browser.MustClose)
 	p := browser.MustPage().Timeout(25 * time.Second)
@@ -718,8 +720,13 @@ func TestOfflineEntryTypesInBrowser(t *testing.T) {
 		t.Fatal("switching types overwrote writing")
 	}
 	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved locally'`)
+	id := *p.MustElement("#writer").MustAttribute("data-id")
 	p.MustNavigate(app + "/dashboard")
-	p.MustElement("#localEntries .entry-title").MustWaitVisible()
+	// An offline refresh replaces the rows, so re-query the link on each poll.
+	p.MustWait(`id => {
+		const link = document.querySelector('#localEntries .entry-title');
+		return link?.pathname === '/dashboard/entry/' + id && link.getClientRects().length > 0;
+	}`, id)
 	p.MustElement("#typeFilter").MustSelect("Post")
 	p.MustElement("#noEntries").MustWaitVisible()
 	p.MustElement("#typeFilter").MustSelect("Page")
