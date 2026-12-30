@@ -164,6 +164,31 @@ func TestMissingWikiPreview(t *testing.T) {
 	}
 }
 
+func TestWikiDraftMatches(t *testing.T) {
+	src := database.NewSource("Demo")
+	post := &database.Revision{ID: "a", Title: "Notes", Path: "notes", Type: "post",
+		Body: "[[ /IDEAS/ ]] [[later#part|next]] [[notes]] [[Shared]] [[Gone]]"}
+	draft := &database.Revision{ID: "b", Title: "Ideas", Path: "later", Aliases: []string{"Notes", "Shared"}}
+	src.Entries["a"] = &database.Entry{Live: post}
+	src.Entries["b"] = &database.Entry{Draft: draft}
+	src.Entries["c"] = &database.Entry{Draft: &database.Revision{ID: "c", Title: "Shared"}}
+	src.Entries["d"] = &database.Entry{Trashed: true, Draft: &database.Revision{ID: "d", Title: "Gone"}}
+	idx := indexWiki(src)
+	idx.bind(post, nil)
+	missing, _ := idx.review(src, post, indexDrafts(src))
+	if strings.Join(missing, ",") != "Gone,Shared" {
+		t.Fatalf("unexpected unresolved links: %q", missing)
+	}
+	preview := idx.render(src, post, true)
+	if strings.Count(preview, "/dashboard/entry/b ") != 2 || !strings.Contains(preview, "[next](") ||
+		strings.Contains(preview, "title=Shared") || !strings.Contains(preview, "title=Gone") {
+		t.Fatal(preview)
+	}
+	if got := idx.render(src, post, false); got != " /IDEAS/  next [notes](/notes/) Shared Gone" || len(post.Wiki) != 1 {
+		t.Fatalf("draft affected public wiki links: %s, %v", got, post.Wiki)
+	}
+}
+
 func TestPortablePermalink(t *testing.T) {
 	src := database.NewSource("Journal")
 	src.Lua = true

@@ -1,6 +1,6 @@
 window.wikiHighlighter = (targets, bindings, missing) => {
   const key = name => name.trim().replace(/^\/+|\/+$/g, '').toLowerCase();
-  const published = new Set((targets || []).map(key));
+  const known = new Set((targets || []).map(key));
   const enableLua = !!document.querySelector('#snippetsButton');
   const hint = document.querySelector('#wikiHint');
   const warning = document.querySelector('#wikiWarning');
@@ -10,7 +10,7 @@ window.wikiHighlighter = (targets, bindings, missing) => {
 
   function mark(link) {
     const name = key(link.name);
-    link.missing = unresolved.has(name) || !(bound.has(name) || published.has(name));
+    link.missing = unresolved.has(name) || !(bound.has(name) || known.has(name));
     link.span.classList.toggle('wiki-missing', link.missing);
   }
 
@@ -18,7 +18,7 @@ window.wikiHighlighter = (targets, bindings, missing) => {
     bound = new Set(keys);
     unresolved = new Set((names || []).map(key));
     warning.hidden = !names?.length;
-    warning.textContent = names?.length ? `No unique published match: ${names.join(', ')}. Check the spelling or use the path.` : '';
+    warning.textContent = names?.length ? `No unique match: ${names.join(', ')}. Check the spelling or use the path.` : '';
     links.forEach(mark);
     refresh();
   }
@@ -71,7 +71,7 @@ window.wikiHighlighter = (targets, bindings, missing) => {
     const rect = active.span.getBoundingClientRect();
     if (rect.bottom <= top || rect.top >= bottom) return hideHint();
     const name = active.name.length > 60 ? active.name.slice(0, 60) + '…' : active.name;
-    const message = `No unique match for “${name}”. Try a published path.`;
+    const message = `No unique match for “${name}”. Try a unique path.`;
     if (hint.textContent !== message) hint.textContent = message;
     hint.hidden = false;
     input.setAttribute('aria-describedby', hint.id);

@@ -78,8 +78,11 @@
     </div>
     <p class="empty-result" role="status" hidden></p>
     {{if .Data.Missing}}<details class="unwritten"><summary>Unresolved wiki links ({{len .Data.Missing}})</summary>
-      <p>These names are missing, unlisted or ambiguous. Use a published path or start a new entry.</p>
-      {{range .Data.Missing}}<a class="button" href="/dashboard/entry/new?title={{.}}">{{template "icon" "plus"}}{{.}}</a>{{end}}
+      <p>These names are missing, unlisted or ambiguous. Use a unique path or start a new entry.</p>
+      {{range $name, $create := .Data.Missing}}
+        {{if $create}}<a class="button" href="/dashboard/entry/new?title={{$name}}">{{template "icon" "plus"}}{{$name}}</a>
+        {{else}}<p>{{$name}} · Check matching drafts and use a unique path.</p>{{end}}
+      {{end}}
     </details>{{end}}
     {{else}}
     <div class="empty">

@@ -157,12 +157,13 @@
     {{.Global.CSRFField}}
     {{if $s.Domain}}
     <p>{{$s.Domain}} · {{if $s.Verified}}Live{{else}}Pending{{end}}</p>
-    <p>Point your domain directly to the server (DNS only, no proxy). Use an A record for IPv4 or AAAA for IPv6: <code>{{.Data.DomainIPs}}</code>. Remove any other addresses.</p>
+    <p>Point <strong>{{$s.Domain}}</strong> to Kitty. Use an A record for IPv4 or AAAA for IPv6: <code>{{.Data.DomainIPs}}</code>. Remove any other addresses.</p>
+    <p>Cloudflare’s orange cloud can stay on. Use <strong>Full (strict)</strong> SSL/TLS and let requests to <code>/.well-known/</code> reach Kitty without redirects, caching or challenges. DNS-only records work too.</p>
     <p>Keep this TXT record in place to prove ownership:</p>
     <code>_kitty.{{$s.Domain}} = {{$s.Challenge}}</code>
-    <button name="action" value="verify">Check DNS</button>
+    <button name="action" value="verify">{{if $s.Verified}}Check DNS and HTTPS{{else}}Check DNS{{end}}</button>
     {{if and $s.Approved (not $s.Verified)}}
-    <p>DNS verified. Allow a moment for the proxy to update. The next step requests a certificate and checks the site before redirecting your Kitty address.</p>
+    <p>DNS verified. Wait about 20 seconds, then verify HTTPS. Kitty checks the certificate and, if you use Cloudflare, sends a one-time request through it before redirecting your Kitty address.</p>
     <button name="action" value="activate">Verify HTTPS and make canonical</button>
     {{end}}
     <button name="action" value="disconnect">Remove domain</button>

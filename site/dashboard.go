@@ -174,6 +174,7 @@ func dashboard(w http.ResponseWriter, r *http.Request) {
 	if id != "" {
 		name = "editor"
 		e := s.Source.Entries[id]
+		drafts := indexDrafts(s.Source)
 		if id == "new" {
 			draftID := r.URL.Query().Get("draft")
 			if parsed, err := uuid.Parse(draftID); err != nil || parsed.String() != draftID {
@@ -181,6 +182,14 @@ func dashboard(w http.ResponseWriter, r *http.Request) {
 			}
 			if s.Source.Entries[draftID] != nil {
 				http.Redirect(w, r, "/dashboard/entry/"+draftID, http.StatusSeeOther)
+				return
+			}
+			if match, exists := drafts[wikiKey(r.URL.Query().Get("title"))]; exists {
+				if match == "" {
+					http.Redirect(w, r, "/dashboard", http.StatusSeeOther)
+				} else {
+					http.Redirect(w, r, "/dashboard/entry/"+match, http.StatusSeeOther)
+				}
 				return
 			}
 			kind := r.URL.Query().Get("type")
@@ -203,16 +212,26 @@ func dashboard(w http.ResponseWriter, r *http.Request) {
 		}
 		idx := indexWiki(s.Source)
 		var targets []string
-		for _, post := range listed(s.Source) {
+		seen := map[string]bool{}
+		addTargets := func(post *database.Revision, index wikiIndex) {
 			for _, label := range append([]string{post.Title, post.Path}, post.Aliases...) {
-				if idx[wikiKey(label)] == post.ID && !strings.ContainsAny(label, "#|[]\n") {
+				key := wikiKey(label)
+				if !seen[key] && index[key] == post.ID && !strings.ContainsAny(label, "#|[]\n") {
 					targets = append(targets, label)
+					seen[key] = true
 				}
 			}
 		}
+		for _, post := range listed(s.Source) {
+			addTargets(post, idx)
+		}
+		for _, key := range sortedKeys(s.Source.Entries) {
+			if row := s.Source.Entries[key]; row.Draft != nil && !row.Trashed {
+				addTargets(row.Draft, drafts)
+			}
+		}
 		data["Wiki"] = targets
-		data["WikiBindings"] = sortedKeys(e.Current().Wiki)
-		data["Unresolved"] = unresolved(s.Source, e.Current(), idx)
+		data["Unresolved"], data["WikiBindings"] = idx.review(s.Source, e.Current(), drafts)
 		tags := map[string]bool{}
 		for _, row := range s.Source.Entries {
 			for _, tag := range row.Current().Tags {
@@ -233,16 +252,18 @@ func dashboard(w http.ResponseWriter, r *http.Request) {
 		sort.Slice(entries, func(i, j int) bool { return entries[i].Current().Updated.After(entries[j].Current().Updated) })
 		data["Entries"] = entries
 		missing := map[string]bool{}
-		idx := indexWiki(s.Source)
+		idx, drafts := indexWiki(s.Source), indexDrafts(s.Source)
 		for _, e := range entries {
 			if e.Trashed {
 				continue
 			}
-			for _, name := range unresolved(s.Source, e.Current(), idx) {
-				missing[name] = true
+			names, _ := idx.review(s.Source, e.Current(), drafts)
+			for _, name := range names {
+				_, exists := drafts[wikiKey(name)]
+				missing[name] = !exists
 			}
 		}
-		data["Missing"] = sortedKeys(missing)
+		data["Missing"] = missing
 	}
 	if name != "editor" {
 		var count int64
@@ -265,7 +286,7 @@ func edit(w http.ResponseWriter, r *http.Request) {
 	}
 	action := r.FormValue("action")
 	var result database.Entry
-	var missing []string
+	var missing, bindings []string
 	err = change(user.ID, func(tx *gorm.DB, s *database.Site) (string, bool, error) {
 		if site := r.Header.Get("X-Kitty-Site"); site != "" && site != s.Repository {
 			return "", false, database.ErrConflict
@@ -291,7 +312,7 @@ func edit(w http.ResponseWriter, r *http.Request) {
 				return "", false, err
 			}
 			result = *s.Source.Entries[id]
-			missing = unresolved(s.Source, result.Current(), idx)
+			missing, bindings = idx.review(s.Source, result.Current(), indexDrafts(s.Source))
 			return "Edit draft: " + d.Title, false, nil
 		}
 		if e == nil || e.Trashed != (action == "restore") {
@@ -354,6 +375,7 @@ func edit(w http.ResponseWriter, r *http.Request) {
 			return "", false, errors.New("unknown action")
 		}
 		result = *e
+		bindings = sortedKeys(e.Current().Wiki)
 		return action + ": " + title, rebuild, nil
 	})
 	if err != nil {
@@ -368,7 +390,7 @@ func edit(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/dashboard", http.StatusSeeOther)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"version": result.Version, "path": result.Current().Path, "unresolved": missing, "wikiBindings": sortedKeys(result.Current().Wiki)})
+	writeJSON(w, 200, map[string]any{"version": result.Version, "path": result.Current().Path, "unresolved": missing, "wikiBindings": bindings})
 }
 
 func preview(w http.ResponseWriter, r *http.Request) {

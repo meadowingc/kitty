@@ -129,8 +129,9 @@ Wrap the existing fallback in `handle { ... }` and also block `/internal/*`
 in the separate dashboard block. Leave unrelated hosts and TLS policies intact.
 
 For arbitrary domains, set `KITTY_DOMAIN_IPS` to a comma-separated list of
-the proxy's public IP addresses. Every A and AAAA answer must be in this
-list. Leave unset to disable new bindings. Use the
+the Kitty origin's public IP addresses. All A and AAAA answers must be
+either in this list or in [Cloudflare's proxy ranges](https://www.cloudflare.com/ips/),
+not a mixture. Leave unset to disable new bindings. Use the
 [dedicated proxy example](../deploy/Caddyfile.sites.example) or an equivalent
 Caddy on-demand TLS policy with
 `ask http://127.0.0.1:6835/internal/allow-domain`. This endpoint is for the
@@ -150,7 +151,13 @@ with mode `0750`, validate and reload Caddy, then enable the timer. Align
 `KITTY_PROXY_PORT` and both proxy targets with Kitty's HTTP listener
 (6836 on this VPS). Reserve the proxy's own suffixes with
 `KITTY_RESERVED_SUFFIXES` (comma-separated, default unit: `meadow.cafe`).
-Use direct, DNS-only records for custom hosts, not the proxied `kty-` records.
+Point custom hosts at the origin IPs, not at the `kty-` records. Cloudflare's
+**Proxied** and **DNS only** modes both work. For proxied domains use
+**Full (strict)** and let `/.well-known/acme-challenge/` and
+`/.well-known/kitty/` reach the origin without caching, redirects or challenges.
+Keep Caddy's default ACME challenges enabled. Cloudflare terminates public
+TLS, so TLS-ALPN-01 cannot reach Caddy; HTTP-01 needs port 80 through the
+proxy for issuance and renewal.
 
 The timer checks the loopback-only `/internal/domains` every 20 seconds.
 Only DNS-approved, unexpired, active sites get exact HTTPS blocks; Caddy
@@ -162,11 +169,14 @@ Authors enter the domain, point DNS to the service, publish the requested
 `_kitty` TXT value and check DNS in Settings. Only approved names qualify
 for on-demand TLS. The activation button connects to the local proxy on
 `127.0.0.1:443` using the custom hostname, verifies the certificate chain
-and matches Kitty's response. If certificate issuance takes longer than
-the check, retry. Until activation the short address stays canonical.
-Keep the TXT record. Kitty rechecks ownership after 12 hours; after 48 hours
-without successful verification it releases the binding and rebuilds at the
-short address. Unverified reservations expire after seven days. Remove the
+and matches Kitty's response. For proxied domains Kitty also fetches a
+single-use URL over HTTPS through a checked Cloudflare address. It verifies
+the public certificate and a fresh response from the same Kitty process.
+No Cloudflare credentials are needed. If certificate issuance takes longer
+than the check, retry. Until activation the short address stays canonical.
+Keep the TXT record. Kitty rechecks ownership and live routing after 12 hours;
+after 48 hours without successful verification it releases the binding and
+rebuilds at the short address. Unverified reservations expire after seven days. Remove the
 binding before relinquishing a domain.
 
 ## Separate package and offline operator backups

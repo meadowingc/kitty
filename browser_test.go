@@ -730,6 +730,43 @@ func TestWorkspaceAppearanceInBrowser(t *testing.T) {
 	}
 }
 
+func TestDraftWikiLinksInBrowser(t *testing.T) {
+	p, app, _ := writingBrowser(t)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	p.MustElement("#title").MustInput("Hello from Kitty")
+	p.MustElement("#paper textarea").MustInput("[[Hello from Kitty]]")
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+	id := p.MustElement("#writer").MustAttribute("data-id")
+	if !p.MustEval(`() => document.querySelector('#wikiWarning').hidden && !document.querySelector('.wiki-missing')`).Bool() {
+		t.Fatal("autosave still marks a draft's self-link as missing")
+	}
+	p.MustNavigate(app + "/dashboard").MustWaitLoad()
+	if p.MustHas(".unwritten") {
+		t.Fatal("self-link offered to create a duplicate draft")
+	}
+	p.MustNavigate(app + "/dashboard/entry/new?title=hello+from+kitty").MustWaitLoad()
+	if p.MustInfo().URL != app+"/dashboard/entry/"+*id {
+		t.Fatal("an old unresolved link did not reopen the existing draft")
+	}
+	p.MustNavigate(app + "/dashboard/entry/new")
+	p.MustElement("#paper textarea").MustInput("[[Hello from Kitty|read]] [[Missing]]")
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+	other := p.MustElement("#writer").MustAttribute("data-id")
+	p.MustNavigate(app + "/dashboard/preview/" + *other).MustWaitLoad()
+	// The sandboxed preview can't run Rod's animation-frame click helper.
+	point := p.MustElementR("article a", "^read$").MustShape().OnePointInside()
+	p.Mouse.MustMoveTo(point.X, point.Y).MustClick("left")
+	p.MustElement("#writer")
+	if p.MustInfo().URL != app+"/dashboard/entry/"+*id {
+		t.Fatal("preview link did not open the matching draft")
+	}
+	p.MustNavigate(app + "/dashboard").MustWaitLoad()
+	if !p.MustEval(`() => document.querySelectorAll('.unwritten a').length === 1 &&
+		document.querySelector('.unwritten a').textContent.trim() === 'Missing' && document.querySelectorAll('.entry-title').length === 2`).Bool() {
+		t.Fatal("expected only the genuinely missing entry to offer creation")
+	}
+}
+
 func TestWritingInBrowser(t *testing.T) {
 	p, app, origin := writingBrowser(t)
 	p.MustElement(`a[href="/dashboard/entry/new"]`).MustClick()

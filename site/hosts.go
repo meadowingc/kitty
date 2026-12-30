@@ -110,6 +110,10 @@ func HostRouter(app http.Handler) http.Handler {
 		}
 		s := result.Site
 		if s.Domain != nil && host == *s.Domain {
+			if strings.HasPrefix(r.URL.Path, routePrefix) {
+				serveRouteCheck(w, r, s)
+				return
+			}
 			if r.URL.Path == "/.well-known/kitty" {
 				w.Header().Set("Cache-Control", "no-store")
 				w.Header().Set("Content-Type", "text/plain")
@@ -199,36 +203,44 @@ func AllowDomain(w http.ResponseWriter, r *http.Request) {
 type domainChecks struct {
 	txt       func(context.Context, string) ([]string, error)
 	ips       func(context.Context, string, string) ([]netip.Addr, error)
+	dial      func(context.Context, string, string) (net.Conn, error)
 	proxy     string
 	tlsConfig *tls.Config
 }
 
 func defaultChecks() domainChecks {
-	return domainChecks{txt: net.DefaultResolver.LookupTXT, ips: net.DefaultResolver.LookupNetIP, proxy: "127.0.0.1:443"}
+	return domainChecks{
+		txt: net.DefaultResolver.LookupTXT, ips: net.DefaultResolver.LookupNetIP,
+		dial: (&net.Dialer{Timeout: 3 * time.Second}).DialContext, proxy: "127.0.0.1:443",
+	}
 }
 
-func (d domainChecks) ownership(ctx context.Context, s database.Site) error {
+func (d domainChecks) ownership(ctx context.Context, s database.Site) ([]netip.Addr, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	txt, err := d.txt(ctx, "_kitty."+*s.Domain+".")
-	if err != nil || !slices.Contains(txt, s.Challenge) {
-		return errors.New("TXT challenge not found; check DNS and retry")
+	if err != nil || s.Challenge == "" || !slices.Contains(txt, s.Challenge) {
+		return nil, errors.New("TXT challenge not found; check DNS and retry")
 	}
 	addresses, err := d.ips(ctx, "ip", *s.Domain+".")
 	if err != nil || len(addresses) == 0 {
-		return errors.New("domain has no address; check DNS")
+		return nil, errors.New("domain has no address; check DNS")
 	}
-	allowed := strings.Split(os.Getenv("KITTY_DOMAIN_IPS"), ",")
-	for _, ip := range addresses {
-		if !slices.Contains(allowed, ip.Unmap().String()) {
-			return errors.New("all A and AAAA records must point at the configured Kitty server")
-		}
-	}
-	return nil
+	return proxyAddresses(addresses, os.Getenv("KITTY_DOMAIN_IPS"))
 }
 
-// Only dial the operator's local TLS proxy. The domain selects SNI and Host,
-// never a network destination. Do not follow redirects to another service.
+func (d domainChecks) check(ctx context.Context, s database.Site, routing bool) error {
+	edges, err := d.ownership(ctx, s)
+	if err != nil || !routing {
+		return err
+	}
+	if err := d.https(ctx, s); err != nil || len(edges) == 0 {
+		return err
+	}
+	return d.checkRoute(ctx, s, edges)
+}
+
+// Check the origin certificate and routing before asking Cloudflare to connect.
 func (d domainChecks) https(ctx context.Context, s database.Site) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -241,7 +253,7 @@ func (d domainChecks) https(ctx context.Context, s database.Site) error {
 	}}
 	res, err := tr.RoundTrip(req)
 	if err != nil {
-		return errors.New("HTTPS is not ready yet. Wait for the proxy to pick up the DNS check, then retry")
+		return errors.New("HTTPS is not ready at the origin yet. Wait for the certificate and retry. If using Cloudflare, make sure HTTP requests to /.well-known/acme-challenge/ reach Kitty on port 80")
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, 128))
@@ -279,17 +291,14 @@ func (d domainChecks) action(r *http.Request, s database.Site) error {
 		if s.Domain == nil {
 			return errors.New("no pending domain")
 		}
-		if err := d.ownership(r.Context(), s); err != nil {
+		if action == "activate" && !s.Approved {
+			return errors.New("check DNS before activation")
+		}
+		if err := d.check(r.Context(), s, action == "activate" || s.Verified); err != nil {
 			return err
 		}
 		if action == "verify" {
 			return database.GetDB().Model(&s).Where("challenge=?", s.Challenge).Updates(map[string]any{"approved": true, "domain_checked": time.Now().UTC(), "domain_error": ""}).Error
-		}
-		if !s.Approved {
-			return errors.New("check DNS before activation")
-		}
-		if err := d.https(r.Context(), s); err != nil {
-			return err
 		}
 	case "disconnect":
 	default:
@@ -314,7 +323,7 @@ func (d domainChecks) action(r *http.Request, s database.Site) error {
 func (d domainChecks) recheck(ctx context.Context, s database.Site) error {
 	now := time.Now().UTC()
 	if s.Approved {
-		err := d.ownership(ctx, s)
+		err := d.check(ctx, s, s.Verified)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -335,7 +344,7 @@ func (d domainChecks) recheck(ctx context.Context, s database.Site) error {
 		current.Domain = nil
 		current.Approved, current.Verified = false, false
 		current.Challenge = ""
-		current.DomainError = "Domain released after DNS verification expired. Connect it again to retry."
+		current.DomainError = "Domain released after verification expired. Connect it again to retry."
 		return "", rebuild, nil
 	})
 }

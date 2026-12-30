@@ -46,32 +46,53 @@ func protectedText(body string) []bool {
 
 type wikiIndex map[string]string
 
-func unresolved(src database.Source, r *database.Revision, idx wikiIndex) []string {
+// Draft matches are for the writer only. Never persist them as public link
+// bindings: a draft must not divert a link from a listed entry.
+func (idx wikiIndex) review(src database.Source, r *database.Revision, drafts wikiIndex) (missing, bindings []string) {
 	names := map[string]bool{}
+	matched := map[string]bool{}
 	transformWiki(r.Body, func(name, _, _ string) string {
-		if target := src.Entries[idx.resolve(r, name)]; target == nil || target.Live == nil || target.Live.Unlisted {
+		if live, draft := idx.lookup(src, r, name, drafts); live != nil || draft != nil {
+			matched[wikiKey(name)] = true
+		} else {
 			names[name] = true
 		}
 		return ""
 	})
-	return sortedKeys(names)
+	return sortedKeys(names), sortedKeys(matched)
 }
 
 func wikiKey(name string) string { return strings.ToLower(strings.Trim(strings.TrimSpace(name), "/")) }
 
+func (idx wikiIndex) add(id string, r *database.Revision) {
+	for _, name := range append([]string{r.Path, r.Title}, r.Aliases...) {
+		k := wikiKey(name)
+		if k == "" {
+			continue
+		}
+		if other, ok := idx[k]; ok && other != id {
+			idx[k] = ""
+		} else {
+			idx[k] = id
+		}
+	}
+}
+
 func indexWiki(src database.Source) wikiIndex {
 	idx := wikiIndex{}
 	for id, e := range src.Entries {
-		if e.Live == nil || e.Live.Unlisted {
-			continue
+		if e.Live != nil && !e.Live.Unlisted {
+			idx.add(id, e.Live)
 		}
-		for _, name := range append([]string{e.Live.Path, e.Live.Title}, e.Live.Aliases...) {
-			k := wikiKey(name)
-			if other, ok := idx[k]; ok && other != id {
-				idx[k] = ""
-			} else if k != "" {
-				idx[k] = id
-			}
+	}
+	return idx
+}
+
+func indexDrafts(src database.Source) wikiIndex {
+	idx := wikiIndex{}
+	for id, e := range src.Entries {
+		if e.Draft != nil && !e.Trashed {
+			idx.add(id, e.Draft)
 		}
 	}
 	return idx
@@ -113,7 +134,24 @@ func (idx wikiIndex) resolve(r *database.Revision, name string) string {
 	return idx[key]
 }
 
+func (idx wikiIndex) lookup(src database.Source, r *database.Revision, name string, drafts wikiIndex) (live, draft *database.Revision) {
+	target := src.Entries[idx.resolve(r, name)]
+	if target != nil && target.Live != nil && !target.Live.Unlisted {
+		return target.Live, nil
+	}
+	if drafts != nil {
+		if e := src.Entries[drafts.resolve(r, name)]; e != nil && !e.Trashed {
+			return nil, e.Draft
+		}
+	}
+	return nil, nil
+}
+
 func (idx wikiIndex) render(src database.Source, r *database.Revision, preview bool) string {
+	var drafts wikiIndex
+	if preview {
+		drafts = indexDrafts(src)
+	}
 	return transformWiki(r.Body, func(name, fragment, label string) string {
 		if label == "" {
 			label = name
@@ -121,17 +159,23 @@ func (idx wikiIndex) render(src database.Source, r *database.Revision, preview b
 			label = label[1:]
 		}
 		label = markdownEscape.Replace(label)
-		target := src.Entries[idx.resolve(r, name)]
-		if target == nil || target.Live == nil || target.Live.Unlisted {
-			if preview {
-				return "[" + label + "](/dashboard/entry/new?title=" + url.QueryEscape(strings.TrimSpace(name)) + ` "No unique published match. Start a new entry.")`
+		live, draft := idx.lookup(src, r, name, drafts)
+		if draft != nil {
+			return "[" + label + "](/dashboard/entry/" + draft.ID + ` "Open draft")`
+		}
+		if live == nil {
+			if _, exists := drafts[wikiKey(name)]; preview && !exists {
+				return "[" + label + "](/dashboard/entry/new?title=" + url.QueryEscape(strings.TrimSpace(name)) + ` "Start a new entry.")`
 			}
 			return label
 		}
 		if fragment != "" {
 			fragment = "#" + url.PathEscape(strings.ReplaceAll(strings.ToLower(fragment[1:]), " ", "-"))
 		}
-		return "[" + label + "](/" + target.Live.Path + "/" + fragment + ")"
+		if preview && live.ID == r.ID && src.Entries[r.ID].Draft != nil {
+			return "[" + label + "](/dashboard/preview/" + r.ID + fragment + ")"
+		}
+		return "[" + label + "](/" + live.Path + "/" + fragment + ")"
 	})
 }
 
