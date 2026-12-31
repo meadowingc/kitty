@@ -1,10 +1,10 @@
 from contextlib import closing
-import copy
 import io
 import json
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import tarfile
 import tempfile
 from types import SimpleNamespace
@@ -24,23 +24,26 @@ BACKUP = '''[settings]
 keep_last = 10
 [[databases]]
 label = "kitty"
-path = "/mnt/volume-hel1-1/kitty/kitty.db"
+path = "/mnt/volume-hel1-1/kitty-sites/kitty-sites.db"
 [[databases]]
 label = "other"
 path = "/var/lib/other/data.db"
 [[files]]
 label = "kitty-certificates"
-path = "/mnt/volume-hel1-1/kitty/cert"
+path = "/etc/kitty-sites/cert"
+[[files]]
+label = "kitty-history"
+path = "/mnt/volume-hel1-1/kitty-sites/history"
 [[files]]
 label = "kitty-configuration"
-path = "/mnt/volume-hel1-1/kitty/.env"
+path = "/etc/kitty-sites/kitty.env"
 [[destinations.rclone]]
 remote = "preserve:first"
 keep_last = 2
 drive_use_trash = false
 '''
-BACKUP_UNIT = '[Service]\nReadWritePaths="/mnt/volume-hel1-1/kitty" "/var/lib/backuper" "/var/lib/other"\n'
-LEGACY_ENV = "CSRF_AUTH_KEY=fixture-with-at-least-32-bytes-not-a-real-secret\n"
+SITES_ENV = deploy.write_environment({**deploy.SETTINGS, "CSRF_AUTH_KEY": "fixture-with-at-least-32-bytes-not-a-real-secret",
+                                      "KITTY_UPLOADS": "1", "KITTY_GIT_HOSTS": "github.com"})
 
 
 class SafetyTests(unittest.TestCase):
@@ -112,49 +115,37 @@ class SafetyTests(unittest.TestCase):
         with self.assertRaises(deploy.DeploymentError):
             deploy.release_files(self.root)
 
-    def test_environment_preserves_secret_and_requires_managed_guards(self):
-        original = deploy.read_environment(LEGACY_ENV)
-        actual = deploy.read_environment(deploy.managed_environment(LEGACY_ENV))
-        self.assertEqual(actual, {**original, **deploy.SETTINGS})
-        for suffix in ("KITTY_DB_PATH=somewhere\n", "CSRF_AUTH_KEY=duplicate\n",
-                       "OTHER=$(command)\n", "export OTHER=value\n"):
+    def test_sites_environment_preserves_options_and_requires_managed_guards(self):
+        self.assertEqual(deploy.sites_environment(SITES_ENV)["KITTY_UPLOADS"], "1")
+        for text in (SITES_ENV.replace("6836", "6835"), SITES_ENV.replace("kitty-sites.db", "kitty.db"),
+                     SITES_ENV.replace("/history", "/elsewhere"), SITES_ENV + "GEMINI_PLAINTEXT=1\n",
+                     SITES_ENV + "CSRF_AUTH_KEY=duplicate\n", SITES_ENV + "OTHER=$(command)\n"):
             with self.assertRaises(deploy.DeploymentError):
-                deploy.managed_environment(LEGACY_ENV + suffix)
+                deploy.sites_environment(text)
 
-    def test_only_three_backup_sources_and_parent_permission_change(self):
-        config, unit = deploy.backup_configuration(BACKUP, BACKUP_UNIT)
-        expected = BACKUP.replace('"/mnt/volume-hel1-1/kitty/kitty.db"', '"/mnt/volume-hel1-1/kitty-state/kitty.db"')
-        expected = expected.replace('"/mnt/volume-hel1-1/kitty/.env"', '"/etc/kitty/kitty.env"')
-        expected = expected.replace('"/mnt/volume-hel1-1/kitty/cert"', '"/etc/kitty/cert"')
-        self.assertEqual(config, expected)
-        self.assertEqual(unit, BACKUP_UNIT.replace('"/mnt/volume-hel1-1/kitty"', '"/mnt/volume-hel1-1/kitty-state"'))
-
-    def test_unexpected_backup_source_or_parent_rejected(self):
-        for text, unit in (
-            (BACKUP.replace("kitty/kitty.db", "different/kitty.db"), BACKUP_UNIT),
-            (BACKUP, BACKUP_UNIT.replace('"/mnt/volume-hel1-1/kitty"', '"/elsewhere"')),
-            (BACKUP, BACKUP_UNIT.replace('"/mnt/volume-hel1-1/kitty"', '"/mnt/volume-hel1-1/kitty" "/mnt/volume-hel1-1/kitty"')),
-            (BACKUP + '\n[[files]]\npath="/etc/kitty/cert"\nlabel="duplicate"\n', BACKUP_UNIT),
-        ):
+    def test_missing_or_redirected_backup_source_rejected(self):
+        deploy.check_backups(BACKUP)
+        for source in ("kitty-sites.db", "kitty-history", "/cert", "kitty.env"):
             with self.assertRaises(deploy.DeploymentError):
-                deploy.backup_configuration(text, unit)
+                deploy.check_backups(BACKUP.replace(source, "unexpected"))
 
-    def test_maintenance_changes_only_kitty_routes(self):
-        text = "other {\n reverse_proxy :9999\n}\nkitty {\n reverse_proxy :6835\n}\n route {\n proxy localhost:19666\n}\n"
-        result = deploy.maintenance_configuration(text, 25000)
-        self.assertEqual(result, text.replace("reverse_proxy :6835", 'respond "Kitty is temporarily down for maintenance." 503')
-                         .replace("proxy localhost:19666", "proxy 127.0.0.1:25000"))
-        for bad in (text + "other {\n reverse_proxy :6835\n}", text.replace(":19666", ":19667"),
-                    text + "another proxy localhost:19666\n"):
+    def test_only_single_service_owned_loopback_listener_is_accepted(self):
+        line = 'LISTEN 0 4096 127.0.0.1:6836 0.0.0.0:* users:(("kitty",pid=123,fd=6))'
+        deploy.check_listener(line, 6836, 123)
+        for bad in ("", line.replace("123", "1234"), line.replace("127.0.0.1", "0.0.0.0"), line + "\n" + line):
             with self.assertRaises(deploy.DeploymentError):
-                deploy.maintenance_configuration(bad, 25000)
+                deploy.check_listener(bad, 6836, 123)
 
-    def test_changed_process_is_never_signalled(self):
-        with patch("deploy_vps.process_identity", return_value={"pid": 123, "start": "new"}), \
-                patch("deploy_vps.os.kill") as kill:
-            with self.assertRaises(deploy.DeploymentError):
-                deploy.stop_exact({"pid": 123, "start": "old"})
-            kill.assert_not_called()
+    def test_remote_failure_uses_only_sanitized_message(self):
+        failure = subprocess.CalledProcessError(1, "ssh", stderr="private")
+        result = SimpleNamespace(stdout="Unexpected listener on port 6836\n")
+        with patch("deploy_vps.ssh", side_effect=[failure, result]) as ssh:
+            with self.assertRaisesRegex(deploy.DeploymentError, "^Unexpected listener on port 6836; receipt: /stage$"):
+                deploy.run_installer("host", "/stage", "abc")
+            self.assertEqual(ssh.call_args.args[1], ["cat", "/stage/failure.txt"])
+        with patch("deploy_vps.ssh", side_effect=failure):
+            with self.assertRaisesRegex(deploy.DeploymentError, "Remote result unknown"):
+                deploy.run_installer("host", "/stage", "abc")
 
 
 class ActivationTests(unittest.TestCase):
@@ -166,12 +157,14 @@ class ActivationTests(unittest.TestCase):
         stage.mkdir()
         self.installer = deploy.Installer(stage, self.root)
         self.installer.user = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
-        self.previous = self.installer.root / "releases/previous"
+        self.previous = self.installer.root / "releases" / ("b" * 40)
         self.release = self.installer.root / "releases/next"
         self.previous.mkdir(parents=True)
         self.release.mkdir()
         self.installer.current.symlink_to(self.previous)
         self.installer.data.mkdir(parents=True)
+        self.installer.history.mkdir()
+        (self.installer.history / "checkpoint").write_text("original")
         self.installer.checks.parent.mkdir(parents=True)
         self.installer.environment.parent.mkdir(parents=True)
         self.installer.unit.parent.mkdir(parents=True)
@@ -179,12 +172,12 @@ class ActivationTests(unittest.TestCase):
         self.installer.certs.mkdir()
         for name in deploy.CERT_FILES:
             (self.installer.certs / name).write_text("preserved " + name)
-        self.installer.environment.write_text(deploy.managed_environment(LEGACY_ENV))
-        self.installer.unit.write_text("old unit")
+        self.installer.environment.write_text(SITES_ENV)
+        self.installer.unit.write_text("sites unit")
         self.installer.backup_config.write_text(BACKUP)
-        self.installer.backup_unit.write_text(BACKUP_UNIT)
-        (self.release / "kitty.service").write_text("new unit")
-        (self.previous / "release.json").write_text(json.dumps({"revision": "b" * 40}))
+        self.installer.backup_unit.write_text("backup unit")
+        (self.previous / deploy.SERVICE).write_text("sites unit")
+        (self.previous / "kitty").write_text("binary")
         create_database(self.installer.database)
         self.original = deploy.read_digest(self.installer.database)
         self.commands = []
@@ -204,8 +197,9 @@ class ActivationTests(unittest.TestCase):
             return "0"
         return ""
 
-    def activate(self, legacy=None):
-        self.installer.activate(self.release, "a" * 40, legacy)
+    def activate(self):
+        self.installer.activate(self.release, "a" * 40, self.previous, deploy.release_revision(self.previous),
+                                self.installer.configuration())
 
     def failure(self, mutation=None):
         def fail():
@@ -221,6 +215,11 @@ class ActivationTests(unittest.TestCase):
         self.assertEqual(self.installer.current.resolve(), self.release)
         self.assertEqual(deploy.read_digest(self.installer.database), self.original)
         self.assertEqual(deploy.read_digest(self.installer.stage / "before.db"), self.original)
+        self.assertEqual((self.installer.stage / "history/checkpoint").read_text(), "original")
+        self.assertEqual(self.commands, [["systemctl", "stop", "kitty-sites.service"],
+                                         ["systemctl", "show", "kitty-sites.service", "-p", "MainPID", "--value"],
+                                         ["ss", "-Hltn", "( sport = :6836 or sport = :19668 )"],
+                                         ["systemctl", "start", "kitty-sites.service"]])
         self.assertEqual(self.installer.environment.read_bytes(), before)
         self.assertTrue(self.installer.pending.exists())
 
@@ -231,7 +230,8 @@ class ActivationTests(unittest.TestCase):
         self.assertEqual(self.installer.current.resolve(), self.previous)
         self.assertEqual(deploy.read_digest(self.installer.database), self.original)
         self.assertFalse(self.installer.pending.exists())
-        self.assertEqual(self.installer.unit.read_text(), "old unit")
+        self.assertEqual(self.installer.unit.read_text(), "sites unit")
+        self.installer.wait_health.assert_called_with(deploy.LOCAL, "b" * 40)
 
     def test_accepted_data_or_schema_changes_refuse_rollback(self):
         for statement in ("INSERT INTO entries(value) VALUES('accepted')", "ALTER TABLE entries ADD COLUMN future TEXT"):
@@ -244,8 +244,18 @@ class ActivationTests(unittest.TestCase):
                     self.activate()
                 self.assertEqual(self.installer.current.resolve(), self.release)
                 self.assertTrue(self.installer.pending.exists())
-                self.assertIn(["systemctl", "disable", "kitty.service"], self.commands)
+                self.assertIn(["systemctl", "disable", "kitty-sites.service"], self.commands)
                 (self.installer.stage / "before.db").unlink()
+                (self.installer.stage / "history/checkpoint").unlink()
+                (self.installer.stage / "history").rmdir()
+                self.installer.switch(self.previous)
+
+    def test_changed_history_refuses_rollback(self):
+        self.failure(lambda: (self.installer.history / "checkpoint").write_text("accepted"))
+        with self.assertRaisesRegex(deploy.DeploymentError, "Data changed"):
+            self.activate()
+        self.assertEqual((self.installer.history / "checkpoint").read_text(), "accepted")
+        self.assertEqual(self.installer.current.resolve(), self.release)
 
     def test_operator_configuration_is_preserved(self):
         self.failure(lambda: self.installer.environment.write_text("operator edit"))
@@ -256,7 +266,7 @@ class ActivationTests(unittest.TestCase):
 
     def test_certificate_changes_are_preserved_without_downgrade(self):
         self.failure(lambda: (self.installer.certs / "gemini_key.pem").write_text("operator replacement"))
-        with self.assertRaisesRegex(deploy.DeploymentError, "Certificate files changed"):
+        with self.assertRaisesRegex(deploy.DeploymentError, "certificates"):
             self.activate()
         self.assertEqual((self.installer.certs / "gemini_key.pem").read_text(), "operator replacement")
         self.assertEqual(self.installer.current.resolve(), self.release)
@@ -275,33 +285,13 @@ class ActivationTests(unittest.TestCase):
         self.assertEqual(self.installer.current.resolve(), self.previous)
         self.assertFalse((self.installer.stage / "before.db").exists())
 
-    def test_initial_copy_preserves_legacy_and_retargets_backup(self):
-        self.installer.current.unlink()
-        self.installer.unit.unlink()
-        self.installer.environment.unlink()
-        self.installer.legacy.mkdir(parents=True)
-        self.installer.database.replace(self.installer.legacy / "kitty.db")
-        self.installer.certs.replace(self.installer.legacy / "cert")
-        (self.installer.legacy / ".env").write_text(LEGACY_ENV)
-        app = {"pid": 123, "start": "old", "exe": "kitty", "cwd": "legacy", "argv": [b"./kitty"], "parent": 456}
-        wrapper = {"pid": 456}
-        with patch("deploy_vps.process_identity", side_effect=lambda pid: copy.deepcopy(app if pid == 123 else wrapper)), \
-                patch("deploy_vps.stop_exact") as stop, patch("deploy_vps.os.chown"):
-            self.activate({"app": app, "wrapper": wrapper})
-        self.assertEqual(stop.call_args_list[0].args[0], wrapper)
-        self.assertEqual(stop.call_args_list[1].args[0], app)
-        self.assertEqual(deploy.read_digest(self.installer.database), self.original)
-        self.assertEqual(deploy.read_digest(self.installer.legacy / "kitty.db"), self.original)
-        self.assertEqual(self.installer.backup_config.read_text(), deploy.backup_configuration(BACKUP, BACKUP_UNIT)[0])
-        for name in deploy.CERT_FILES:
-            self.assertEqual((self.installer.certs / name).read_bytes(), (self.installer.legacy / "cert" / name).read_bytes())
-
     def test_rehearsal_is_isolated_and_leaves_source_unchanged(self):
-        self.installer.preflight(self.release, "a" * 40, self.installer.database,
-                                 self.installer.environment.read_text(), self.installer.certs)
-        launch = next(command for command in self.commands if command[0] == "systemd-run")
-        for option in ("IPAddressDeny=any", "IPAddressAllow=localhost", "User=kitty", "ProtectSystem=strict",
-                       "ProtectHome=true", "SendSIGKILL=no"):
+        self.installer.preflight(self.release, "a" * 40)
+        check, launch = [command for command in self.commands if command[0] == "systemd-run"]
+        self.assertEqual(check[-1], "check")
+        self.assertIn("--wait", check)
+        for option in ("IPAddressDeny=any", "IPAddressAllow=localhost", "User=kitty-sites", "ProtectSystem=strict",
+                       "ProtectHome=true", "SendSIGKILL=no", "InaccessiblePaths=" + str(self.installer.data)):
             self.assertIn(option, launch)
         self.assertEqual(deploy.read_digest(self.installer.database), self.original)
         self.assertEqual(list(self.installer.checks.iterdir()), [])
@@ -315,6 +305,7 @@ class ActivationTests(unittest.TestCase):
             if arguments[0] == "systemd-run":
                 env = Path(next(arg.split("=", 1)[1] for arg in arguments if arg.startswith("EnvironmentFile=")))
                 trial = Path(deploy.read_environment(env.read_text())["KITTY_DB_PATH"])
+                self.assertEqual(deploy.read_environment(env.read_text())["KITTY_HISTORY_DIR"], str(trial.parent / "history"))
             if arguments[:2] == ["systemctl", "stop"] and trial:
                 with closing(sqlite3.connect(trial)) as db:
                     db.executescript("ALTER TABLE entries ADD COLUMN future TEXT")
@@ -322,52 +313,65 @@ class ActivationTests(unittest.TestCase):
 
         with patch.object(self.installer, "run", side_effect=altered):
             with self.assertRaisesRegex(deploy.DeploymentError, "Rehearsal changed"):
-                self.installer.preflight(self.release, "a" * 40, self.installer.database,
-                                         self.installer.environment.read_text(), self.installer.certs)
+                self.installer.preflight(self.release, "a" * 40)
         self.assertEqual(deploy.read_digest(self.installer.database), self.original)
         self.assertEqual(list(self.installer.checks.iterdir()), [])
 
-    def maintenance_fixture(self, idle_until):
-        self.installer.legacy.mkdir(parents=True)
-        create_database(self.installer.legacy / "kitty.db")
-        self.installer.caddy.parent.mkdir(parents=True)
-        self.caddy_before = "kitty {\n reverse_proxy :6835\n}\nroute {\n proxy localhost:19666\n}\n"
-        self.installer.caddy.write_text(self.caddy_before)
-        self.clock = 0
-        self.enterContext(patch("deploy_vps.time.monotonic", side_effect=lambda: self.clock))
-
-        def sleep(seconds):
-            self.clock += seconds
-
-        self.enterContext(patch("deploy_vps.time.sleep", side_effect=sleep))
-        self.enterContext(patch("deploy_vps.process_identity", return_value={"pid": 123}))
-        self.enterContext(patch("deploy_vps.request", return_value=(200, {}, b'{"fixture":true}')))
+    def run_install(self, rehearse):
+        installer = self.installer
+        installer.backup_lock.parent.mkdir(parents=True)
+        installer.backup_lock.touch()
+        for name in deploy.PAYLOAD:
+            (self.release / Path(name).name).write_text("sites unit")
+        (self.release / "kitty").write_text("new binary")
+        manifest = {"revision": "a" * 40, "architecture": deploy.platform.machine(),
+                    "files": deploy.release_files(self.release)}
+        (self.release / "release.json").write_text(json.dumps(manifest))
+        archive = installer.stage / "release.tar"
+        with tarfile.open(archive, "w") as output:
+            for path in self.release.iterdir():
+                output.add(path, arcname=path.name)
+        (installer.stage / "request.json").write_text(json.dumps({
+            "archive_sha256": deploy.checksum(archive), "rehearse": rehearse}))
 
         def command(args, **kwargs):
-            if args[:2] == ["caddy", "adapt"]:
-                return '{"fixture":true}'
-            if args[0] == "ss":
-                return "idle backend socket" if self.clock < idle_until else ""
-            return ""
+            if "NeedDaemonReload" in args:
+                return "no"
+            if "DropInPaths" in args:
+                return ""
+            if "is-enabled" in args:
+                return "enabled"
+            return self.fake_run(args, **kwargs)
 
-        self.enterContext(patch.object(self.installer, "run", side_effect=command))
+        user = SimpleNamespace(pw_uid=os.getuid() or 987, pw_gid=os.getgid(), pw_dir=str(deploy.DATA),
+                               pw_shell="/usr/sbin/nologin")
+        with patch.object(installer, "run", side_effect=command), \
+                patch("deploy_vps.os.geteuid", return_value=0), patch("deploy_vps.os.umask"), \
+                patch("deploy_vps.os.path.ismount", return_value=True), \
+                patch("deploy_vps.pwd.getpwnam", return_value=user):
+            if os.getuid() == 0:
+                for path in (installer.data, installer.history, installer.database):
+                    os.chown(path, user.pw_uid, user.pw_gid)
+            installer.install()
+        return json.loads((installer.stage / "deployment.json").read_text())
 
-    def test_maintenance_allows_proxy_idle_timeout_then_stable_database(self):
-        self.maintenance_fixture(130)
-        with self.installer.maintenance({"app": {"pid": 123}}):
-            self.assertGreaterEqual(self.clock, 139)
-            self.assertNotEqual(self.installer.caddy.read_text(), self.caddy_before)
-        self.assertEqual(self.installer.caddy.read_text(), self.caddy_before)
+    def test_rehearsal_never_switches_or_stops_live_service(self):
+        result = self.run_install(True)
+        self.assertEqual(result["status"], "rehearsal_complete")
+        self.assertEqual(self.installer.current.resolve(), self.previous)
+        self.assertNotIn(["systemctl", "stop", deploy.SERVICE], self.commands)
+        self.assertFalse(self.installer.pending.exists())
 
-    def test_maintenance_timeout_restores_routing_without_signalling(self):
-        self.maintenance_fixture(1000)
-        with patch("deploy_vps.stop_exact") as stop:
-            with self.assertRaisesRegex(deploy.DeploymentError, "did not drain"):
-                with self.installer.maintenance({"app": {"pid": 123}}):
-                    self.fail("A busy application must not reach cutover")
-            stop.assert_not_called()
-        self.assertEqual(self.clock, 300)
-        self.assertEqual(self.installer.caddy.read_text(), self.caddy_before)
+    def test_update_from_sites_package_to_verified_manifest(self):
+        result = self.run_install(False)
+        self.assertEqual(result["status"], "verified_public")
+        release = self.installer.current.resolve()
+        self.assertEqual(deploy.release_revision(release), "a" * 40)
+        self.assertTrue((release / "kitty_domains.py").is_file())
+        self.assertFalse(self.installer.pending.exists())
+        (release / "kitty_domains.py").write_text("altered")
+        with self.assertRaisesRegex(deploy.DeploymentError, "manifest"):
+            deploy.release_revision(release)
 
 
 if __name__ == "__main__":

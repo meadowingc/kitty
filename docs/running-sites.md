@@ -1,7 +1,7 @@
 # Running the sites edition
 
-Use this guide for the **new** application. [The older systemd runbook](systemd.md)
-describes the existing installation, not a conversion procedure. There is
+Use this guide for a fresh installation. The [VPS update runbook](systemd.md)
+describes the existing Sites installation, not a conversion procedure. There is
 no migration of `admin_users`, posts, passkeys or `/u/` URLs.
 
 ## Try it locally
