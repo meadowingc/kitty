@@ -20,11 +20,15 @@
 {{end}}
 {{define "scripts"}}
 <script>
-  const invite = document.querySelector('input[name=invite]');
-  const code = new URLSearchParams(location.hash.slice(1)).get('invite');
-  if (invite && code) {
-    invite.value = code;
-    history.replaceState(null, '', location.pathname);
+  function fillInvitation() {
+    const invite = document.querySelector('input[name=invite]');
+    const code = new URLSearchParams(location.hash.slice(1)).get('invite');
+    if (invite && code) {
+      invite.value = code;
+      history.replaceState(null, '', location.pathname);
+    }
   }
+  window.addEventListener('hashchange', fillInvitation);
+  fillInvitation();
 </script>
 {{end}}

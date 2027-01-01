@@ -85,6 +85,41 @@ func offlineBrowser(t *testing.T) (*rod.Page, string, func(bool)) {
 	}
 }
 
+func TestInvitationLinkInBrowser(t *testing.T) {
+	p, app, _ := writingBrowser(t)
+	t.Setenv("KITTY_ADMIN_IDS", "1")
+	t.Setenv("KITTY_INVITE_ONLY", "true")
+	p.MustNavigate(app + "/dashboard/admin")
+	p.MustElement("#newInvite button").MustClick()
+	link := p.MustElement("#inviteLink").MustWaitVisible().MustProperty("value").Str()
+	code := p.MustElement("#inviteCode").MustProperty("value").Str()
+	guest := p.Browser().MustIncognito().MustPage().Timeout(15 * time.Second)
+	guest.MustNavigate(link).MustWaitLoad()
+	check := func() {
+		t.Helper()
+		if code == "" || guest.MustElement(`input[name=invite]`).MustProperty("value").Str() != code {
+			t.Fatal("signup did not prefill the invitation code")
+		}
+		if guest.MustInfo().URL != app+"/signup" {
+			t.Fatal("signup left the invitation in the address bar")
+		}
+	}
+	check()
+	// A link to an already open signup page navigates only the fragment.
+	guest.MustElement("#username").MustInput("friend")
+	guest.MustEval(`link => new Promise(resolve => {
+		document.querySelector('input[name=invite]').value = 'old';
+		window.addEventListener('hashchange', () => resolve(true), {once: true});
+		const a = document.createElement('a');
+		a.href = link;
+		a.click();
+	})`, link)
+	check()
+	guest.MustElement("#password").MustInput("hello-browser")
+	guest.MustElement("button[type=submit]").MustClick()
+	guest.MustElement(".new-entry")
+}
+
 func TestOfflineWelcomeInBrowser(t *testing.T) {
 	p, app, _ := writingBrowser(t)
 	p.MustSetViewport(390, 844, 1, true)
