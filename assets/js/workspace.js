@@ -120,28 +120,40 @@
     apply(root.dataset.workspace);
 
     const mode = document.querySelector('#mode');
-    if (mode) {
-      applyMode(root.dataset.mode);
-      mode.onchange = () => {
-        applyMode(mode.value);
-        document.cookie = `${modeKey}=${mode.value}; Path=/; Max-Age=31536000; SameSite=Lax`;
-        try { localStorage.setItem(modeKey, mode.value); }
-        catch {
-          const message = document.querySelector('#modeStatus');
-          if (message) {
-            message.hidden = false;
-            message.textContent = 'Enable browser storage to remember this choice.';
-          }
-        }
-      };
+    const appearance = document.querySelector('#editorAppearance');
+    const next = {auto: 'light', light: 'dark', dark: 'auto'};
+    function reflectMode() {
+      const current = root.dataset.mode;
+      if (mode) mode.value = current;
+      if (appearance) {
+        appearance.querySelector('use').setAttribute('href', '/assets/icons.svg#' + current);
+        appearance.title = `Appearance: ${current}. Switch to ${next[current]}.`;
+        appearance.setAttribute('aria-label', appearance.title);
+      }
     }
+    function chooseMode(value) {
+      applyMode(value);
+      document.cookie = `${modeKey}=${value}; Path=/; Max-Age=31536000; SameSite=Lax`;
+      try { localStorage.setItem(modeKey, value); }
+      catch {
+        const message = document.querySelector('#modeStatus');
+        if (message) {
+          message.hidden = false;
+          message.textContent = 'Enable browser storage to remember this choice.';
+        }
+      }
+    }
+    reflectMode();
+    window.addEventListener('kitty:appearance', reflectMode);
+    if (mode) mode.onchange = () => chooseMode(mode.value);
+    if (appearance) appearance.onclick = () => chooseMode(next[root.dataset.mode]);
     const bar = document.querySelector('#focusBar');
     if (!bar) return;
     await window.editorReady;
     if (!document.querySelector('#focusMode')) return;
     pocketCaret(OverType.getInstance('#paper'));
     const focus = document.querySelector('#focusMode');
-    const appearance = document.querySelector('#editorAppearance');
+    const widgets = document.querySelector('#widgets');
     const status = document.querySelector('#status');
     const count = document.querySelector('#count');
     const info = document.querySelector('#focusInfo');
@@ -158,6 +170,7 @@
       const active = document.body.classList.contains('focus');
       bar.hidden = !active;
       const controls = active ? bar : document.querySelector('.shortcuts');
+      if (widgets) controls.append(widgets);
       if (appearance) controls.append(appearance);
       controls.append(focus);
       resizeEditor(restore);

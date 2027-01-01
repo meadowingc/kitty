@@ -4,6 +4,7 @@ const assets = [
   'kitty.svg', 'icons.svg', 'reading.svg', 'workspace-day.svg', 'workspace-night.svg', 'fonts/DepartureMono-Regular.woff2',
   'kitty.webmanifest', 'kitty-192.png', 'kitty-512.png', 'css/main.css', 'css/studio.css', 'css/workspace.css',
   'js/overtype.min.js', 'js/formatting.js', 'js/editor.js', 'js/highlight.js', 'js/wiki.js',
+  'js/widgets.js', 'js/hedgewitch.js', 'js/moon.js', 'js/vignette.js', 'css/widget.css', 'css/hedgewitch.css',
   'js/workspace.js', 'js/library.js', 'js/sync.js'
 ].map(name => '/assets/' + name);
 

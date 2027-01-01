@@ -33,14 +33,66 @@
 #focusBar strong, #focusBar #focusMode, #focusBar #workspaceTheme { flex: none }
 #focusBar #focusInfo { min-width: 0 }
 #editorAppearance {
-    position: relative; display: grid; place-items: center; flex: none;
-    width: 40px; height: 40px; border-radius: .6rem; color: inherit;
+    display: grid; place-items: center; flex: none;
+    width: 40px; min-height: 40px; padding: 0; border-radius: .6rem; color: inherit;
 }
 #editorAppearance:hover { color: var(--accent); background: var(--wash) }
-#editorAppearance:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px }
+#editorAppearance:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 #editorAppearance .icon { display: block; width: 20px; height: 20px }
-#editorAppearance #mode { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; font-size: 1rem }
-.shortcuts #editorAppearance { margin-left: auto }
+.shortcuts #widgets, .shortcuts #widgets[hidden] + #editorAppearance { margin-left: auto }
+#widgets { flex: none; width: 40px; min-height: 40px; padding: 0; color: inherit }
+#widgets .icon { display: block }
+#widgetPicker { width: min(25rem, 94vw); padding: 0 1.25rem 1rem }
+#widgetPicker .dialog-head { padding-block: .8rem }
+#widgetPicker h2 { display: flex; align-items: center; gap: .6rem; font-size: 1.45rem }
+#widgetPicker [data-close] { width: 36px; min-height: 36px; padding: 0 }
+#widgetPicker small { display: block; margin-top: .9rem; font-size: .82rem; text-align: center }
+.widget-card { border: 1px solid var(--line); border-radius: .8rem; overflow: hidden }
+.widget-preview { background: var(--soft); border-bottom: 1px solid var(--line); padding: .4rem 0 }
+.widget-preview canvas { display: block; image-rendering: pixelated; margin: auto; width: min(100%, 16rem) }
+.widget-description { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .25rem .75rem; padding: 1rem }
+.widget-description h3 { font-size: 1.3rem; font-weight: 600 }
+.widget-description p { font-size: .9rem; line-height: 1.45 }
+#toggleHedgewitch { grid-area: 1 / 2 / 3; min-width: 5rem; padding-inline: .75rem }
+[data-workspace=pocket] #widgetPicker { background: var(--lcd); border: .45rem solid #2e2f2d; box-shadow: var(--bevel) }
+[data-workspace=pocket] #widgetPicker .dialog-head { background: transparent }
+[data-workspace=pocket] .widget-card { border-color: var(--ink); background: var(--panel) }
+[data-workspace=pocket] #toggleHedgewitch { font: 1rem var(--writing-font) }
+[data-workspace=desktop] #widgetPicker { padding: .45rem; background: var(--paper); box-shadow: var(--raised), 0 1rem 3rem #0d111f66 }
+[data-workspace=desktop] #widgetPicker .dialog-head { padding: .25rem .4rem .25rem .65rem }
+[data-workspace=desktop] #widgetPicker h2 { font-size: 1rem; font-weight: bold }
+[data-workspace=desktop] #widgetPicker [data-close] { min-height: 28px; width: 28px }
+[data-workspace=desktop] #widgetPicker small { margin: .5rem 0 .2rem }
+[data-workspace=desktop] .widget-card { background: var(--document); border-radius: 0; box-shadow: var(--inset) }
+[data-workspace=terminal] #widgetPicker { border-color: var(--aqua) }
+[data-workspace=terminal] #widgetPicker h2 { color: var(--aqua) }
+[data-workspace=terminal] .widget-card { border-radius: 0 }
+[data-workspace=terminal] .widget-description h3 { color: var(--accent) }
+@media (max-width: 380px) {
+    .widget-description { padding: .75rem }
+    .widget-description p { grid-column: 1 / -1 }
+    #toggleHedgewitch { grid-row: 1 }
+}
+#widgetError { color: var(--red) }
+/* Leave the manuscript centred if there is already room beside it. */
+@media (min-width: 841px) {
+    .widget-side:not(.focus) #main,
+    :root:not([data-workspace=desktop]) .widget-side.focus #main,
+    [data-workspace=desktop] .widget-side.focus #writer {
+        width: min(960px, 98% - var(--widget-space));
+        margin-right: max(var(--widget-space), (100% - 960px) / 2);
+    }
+    [data-workspace=pocket] .widget-side.focus #main {
+        width: min(1140px, 98% - var(--widget-space));
+        margin-right: max(var(--widget-space), (100% - 1140px) / 2);
+    }
+}
+@media (max-width: 1150px) {
+    [data-workspace=pocket] .widget-side #focusBar strong { display: none }
+    [data-workspace=pocket] .widget-side #focusBar { gap: .4rem }
+    [data-workspace=pocket] .widget-side #focusBar #focusInfo { font-size: .8rem }
+    [data-workspace=pocket] .widget-side #focusInfo::before { display: none }
+}
 .shortcuts #editorAppearance + #focusMode { margin-left: 0 }
 .focus .paper-foot { display: none }
 .focus #paper { margin-bottom: var(--writing-space) }
@@ -125,7 +177,7 @@
 }
 [data-workspace=pocket] #focusBar strong { color: #aaa998; text-shadow: 0 2px #111; text-transform: uppercase; letter-spacing: .14em; font-size: 1.4rem }
 [data-workspace=pocket] #focusInfo::before { content: ''; display: inline-block; width: .45rem; height: .45rem; margin-right: .7rem; border-radius: 50%; background: #d5ec8f; box-shadow: 0 0 .55rem #daff68aa }
-[data-workspace=pocket] #focusBar :is(#focusMode, #workspaceTheme, #screenTest),
+[data-workspace=pocket] #focusBar :is(#focusMode, #workspaceTheme, #screenTest, #widgets),
 [data-workspace=pocket] #editorAppearance {
     background: linear-gradient(#363735, #262725); border: 1px solid #141513; border-radius: .6rem;
     box-shadow: inset 0 1px #ffffff20, 0 2px 2px #1119;
@@ -134,7 +186,7 @@
 [data-workspace=pocket] #editorAppearance:is(:hover, :focus-within), .dark[data-workspace=pocket] #editorAppearance { color: #def69b }
 [data-workspace=pocket] #editorAppearance .icon { filter: drop-shadow(0 0 4px #dbff763d) }
 [data-workspace=pocket] #editorAppearance:active { box-shadow: inset 0 2px 4px #10110f }
-[data-workspace=pocket] #focusBar #editorAppearance:has(:focus-visible) { outline-color: #def69b }
+[data-workspace=pocket] #focusBar #editorAppearance:focus-visible { outline-color: #def69b }
 
 /* Pocket screen study. The glass stays on the bezel as the writing scrolls. */
 #screenTest { display: none; width: auto; margin-left: auto; padding: .4rem .6rem; min-height: 40px }
@@ -344,7 +396,6 @@
     [data-workspace=desktop] .desk, [data-workspace=desktop] #writer { padding: .35rem; margin: 1rem -2.5vw }
     [data-workspace=desktop] .shortcuts { gap: .3rem }
     [data-workspace=desktop] .shortcuts button { font-size: .8rem; padding-inline: .35rem }
-    [data-workspace=desktop] .shortcuts button .icon { display: none }
     [data-workspace=desktop] .filters [role=group] { gap: .15rem; justify-content: start }
     [data-workspace=desktop] .filters [role=group] button { padding-inline: .25rem; font-size: .81rem; flex: 1 0 auto; white-space: nowrap }
     [data-workspace=desktop] .page-head > div:first-child { flex-basis: 100% }
@@ -356,10 +407,11 @@
 @media (min-width: 421px) and (max-width: 840px) {
     [data-workspace=pocket] #focusBar:has(#screenTest) #focusMode .icon { display: none }
 }
-@media (max-width: 420px) {
-    #focusBar #focusMode { width: 40px; padding: 0 }
+@media (max-width: 480px) {
+    .shortcuts button, #focusBar #focusMode { width: 40px; padding: 0 }
     #focusBar #focusMode .icon { display: block }
-    #focusBar #focusMode span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+    .shortcuts button span, #focusBar #focusMode span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+    .shortcuts { gap: .25rem }
 }
 @media (max-width: 370px) {
     .masthead .account span, .masthead .primary .icon { display: none }

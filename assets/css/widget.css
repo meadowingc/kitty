@@ -1,0 +1,33 @@
+:host {
+    display: block;
+    position: fixed;
+    z-index: 110;
+    left: var(--x);
+    top: var(--y);
+    width: var(--width);
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+    user-select: none;
+    box-shadow: 0 5px 22px #171b191f;
+}
+* { box-sizing: border-box }
+button { cursor: pointer; border: 0; border-radius: 5px; padding: 6px 9px; color: inherit; background: none; font: inherit }
+button:not(:disabled):hover { background: color-mix(in srgb,currentColor 8%,transparent) }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 1px }
+button:disabled { opacity: .55; cursor: default }
+svg { width: 17px; height: 17px; display: block; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round }
+#handle { display: flex; align-items: center; padding: 4px 6px 0; cursor: grab; touch-action: none; gap: 2px }
+#handle:active { cursor: grabbing }
+#move { flex: 1; height: 28px }
+#handle button { height: 34px }
+:host(.mini) #size, :host(:not(.mini)) .plus { display: none }
+@media (max-width: 840px) {
+    :host { position: static; width: min(100%,322px); margin: .65rem auto; max-height: none }
+    #handle { cursor: auto; touch-action: auto; justify-content: end }
+    #tools { margin-right: auto }
+    #size, #move { display: none }
+    :host(.mini) { width: 100%; display: flex; align-items: center }
+    :host(.mini) #handle { padding: 2px; order: 1 }
+    :host(.mini) #tools { display: none }
+    #content { min-width: 0; flex: 1 }
+}

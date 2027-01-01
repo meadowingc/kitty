@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hedgewitch · Kitty scratchpad</title>
+<link rel="icon" href="../../assets/kitty.svg">
+<link rel="stylesheet" href="room.css">
+<header>
+  <strong><img src="../../assets/kitty.svg" alt="" width="32" height="32"> Kitty</strong>
+  <span>Scratchpad</span>
+  <button id="mode" aria-label="Dark paper" aria-pressed="false" title="Switch paper colour">
+    <svg viewBox="0 0 24 24"><path d="M21 14a9 9 0 0 1-11-11 9.2 9.2 0 1 0 11 11Z"/></svg>
+  </button>
+</header>
+<main>
+  <section>
+    <nav aria-label="Illustration">
+      <button aria-pressed="true"><canvas></canvas>Hearth</button>
+      <button aria-pressed="false"><canvas></canvas>Meadow</button>
+      <button aria-pressed="false"><canvas></canvas>Starfall</button>
+    </nav>
+    <input aria-label="Title" value="The letter" placeholder="Untitled">
+    <textarea aria-label="Writing" placeholder="Write a little, and she will too…">At dusk, a letter slid beneath my door. The envelope smelled faintly of rosemary, and it was addressed to my cat.
+
+</textarea>
+    <footer><span id="count"></span><span>Just for trying · Nothing saved</span></footer>
+  </section>
+  <aside aria-label="Hedgewitch companion">
+    <div id="grip" title="Drag to move · Double-click to reset">
+      <svg class="dots" viewBox="0 0 24 24"><path d="M8 5h.2M8 12h.2M8 19h.2M16 5h.2M16 12h.2M16 19h.2"/></svg>
+      <b>Hedgewitch</b><canvas id="portrait" width="96" height="96" aria-hidden="true"></canvas>
+      <span id="money"><i></i><span id="coins">0</span></span>
+      <button id="size" aria-label="Change window size" title="Change window size">
+        <svg viewBox="0 0 24 24"><path d="M4 10V4H10 M14 20H20V14 M4 4L10 10 M14 14L20 20"/></svg>
+      </button>
+      <button id="hide" aria-label="Minimise" title="Minimise">
+        <svg viewBox="0 0 24 24"><path d="M5 16H19"/></svg>
+      </button>
+    </div>
+    <canvas id="picture" aria-label="A little witch with a feather quill and a black cat"></canvas>
+    <div id="project">
+      <div><span id="name"></span><span id="progress"></span></div>
+      <div class="track"><div></div></div>
+    </div>
+  </aside>
+</main>
+<script src="art.js"></script>
+<script src="room.js"></script>
+</html>

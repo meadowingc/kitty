@@ -41,12 +41,14 @@
         </details>
         {{end}}{{end}}
         <div class="bar shortcuts">
-            <button type="button" class="quiet" id="imageButton">{{template "icon" "image"}}Image</button>
-            <button type="button" class="quiet" id="detailsButton">{{template "icon" "settings"}}Entry settings</button>
-            {{if .Data.Site.Source.Lua}}<button type="button" class="quiet" id="snippetsButton">{{template "icon" "plus"}}Snippet</button>{{end}}
-            <span id="editorAppearance">{{template "icon" "auto"}}{{template "appearance"}}</span>
+            <button type="button" class="quiet" id="imageButton" title="Image">{{template "icon" "image"}}<span>Image</span></button>
+            <button type="button" class="quiet" id="detailsButton" title="Entry settings">{{template "icon" "settings"}}<span>Entry settings</span></button>
+            {{if .Data.Site.Source.Lua}}<button type="button" class="quiet" id="snippetsButton" title="Snippet">{{template "icon" "plus"}}<span>Snippet</span></button>{{end}}
+            <button type="button" class="quiet" id="widgets" title="Widgets" aria-label="Widgets" aria-haspopup="dialog" aria-controls="widgetPicker" hidden>{{template "icon" "widgets"}}</button>
+            <button type="button" class="quiet" id="editorAppearance" aria-label="Dashboard appearance">{{template "icon" "auto"}}</button>
             <button type="button" class="quiet" id="focusMode" aria-pressed="false">{{template "icon" "focus"}}<span>Focus</span></button>
         </div>
+        <div id="widgetDock"></div>
         <textarea id="body" name="body" aria-label="Markdown" rows="16">{{$r.Body}}</textarea>
         <div id="paper"></div>
         <output id="wikiHint" hidden></output>
@@ -91,6 +93,22 @@
         </div>
     </dialog>
 </form>
+<dialog id="widgetPicker" aria-labelledby="widgetsTitle">
+    <div class="bar dialog-head">
+        <h2 id="widgetsTitle">{{template "icon" "widgets"}}Widgets</h2>
+        <button type="button" class="quiet" aria-label="Dismiss widgets" data-close>{{template "icon" "close"}}</button>
+    </div>
+    <div class="widget-card">
+        <div class="widget-preview"><canvas width="160" height="72" aria-hidden="true"></canvas></div>
+        <div class="widget-description">
+            <h3>Hedgewitch</h3>
+            <button id="toggleHedgewitch" class="primary" type="button" aria-label="Open Hedgewitch">Open</button>
+            <p id="widgetHint">Pick a project for her. As you write, she writes too.</p>
+        </div>
+    </div>
+    <small>Progress stays in this browser.</small>
+    <p id="widgetError" role="alert" hidden></p>
+</dialog>
 <dialog id="reviewDraft" aria-labelledby="reviewTitle">
     <div class="bar dialog-head"><h2 id="reviewTitle">Review changes</h2><button type="button" data-close>Later</button></div>
     <div class="stack">
@@ -163,4 +181,5 @@ const wikiBindings = {{.Data.WikiBindings}}, missingLinks = {{.Data.Unresolved}}
 <script src="/assets/js/wiki.js"></script>
 <script src="/assets/js/formatting.js"></script>
 <script src="/assets/js/editor.js"></script>
+<script type="module" src="/assets/js/widgets.js"></script>
 {{end}}

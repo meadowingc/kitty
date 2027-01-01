@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hedgewitch · Kitty writing desk</title>
+<link rel="icon" href="../../assets/kitty.svg">
+<link rel="stylesheet" href="ink.css">
+<header>
+  <div class="brand"><img src="../../assets/kitty.svg" alt="">Kitty</div>
+  <span>Text not saved</span>
+  <button id="toggle" aria-controls="widget" aria-expanded="true">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2h6v6H2zM2 12h6v6H2zM12 12h6v6h-6zM15 1v8M11 5h8"/></svg>
+    Widgets
+  </button>
+</header>
+<main>
+  <section>
+    <input id="title" placeholder="Untitled" aria-label="Title" value="Letters from the moon">
+    <textarea id="paper" aria-label="Writing" placeholder="Start writing, and she will too…" spellcheck="true"></textarea>
+    <footer>
+      <span id="count">0 words</span>
+      <div>
+        <button id="nap" aria-pressed="false">Preview sleep</button>
+        <button id="sample">Preview celebration</button>
+      </div>
+    </footer>
+  </section>
+  <aside id="widget" aria-label="Hedgewitch">
+    <div id="handle">
+      <button id="wallet" title="Ink shop"><b aria-hidden="true">✦</b><span id="stars">0</span></button>
+      <span class="handle" aria-hidden="true"></span>
+      <button id="size" aria-label="Change widget size" title="Change size">
+        <svg viewBox="0 0 20 20"><path d="M3 11v6h6M11 3h6v6M3 17 17 3"/></svg>
+      </button>
+      <button id="collapse" aria-label="Minimise" aria-expanded="true">
+        <svg viewBox="0 0 20 20"><path d="M4 10h12"/><path class="plus" d="M10 4v12"/></svg>
+      </button>
+      <button id="menu" aria-label="Widget menu" aria-haspopup="dialog">
+        <svg viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+      </button>
+    </div>
+    <canvas id="scene" aria-label="A little witch and her cat"></canvas>
+    <button id="project" aria-label="Choose a project" aria-haspopup="dialog">
+      <span id="reward" role="status"></span>
+      <span id="name"></span><span id="progress"></span>
+      <span class="track"><span></span></span>
+    </button>
+    <dialog aria-label="Hedgewitch notebook">
+      <div class="tabs">
+        <button data-page="projects">Projects</button>
+        <button data-page="shop">Shop</button>
+        <button data-page="art">Art</button>
+        <button aria-label="Close" id="close">
+          <svg viewBox="0 0 20 20"><path d="M4 4l12 12M4 16 16 4"/></svg>
+        </button>
+      </div>
+      <div id="items"></div>
+      <p id="note"></p>
+    </dialog>
+    <dialog id="switch" aria-labelledby="switchTitle">
+      <h2 id="switchTitle">Discard this manuscript?</h2>
+      <p id="loss"></p>
+      <div class="actions">
+        <button id="keep" autofocus>Keep writing</button>
+        <button id="discard">Discard & switch</button>
+      </div>
+    </dialog>
+  </aside>
+</main>
+<script src="moon.js"></script>
+<script src="vignette.js"></script>
+<script src="ink.js"></script>
+</html>

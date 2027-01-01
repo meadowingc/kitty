@@ -1,0 +1,46 @@
+:host, dialog { background: var(--paper); color: var(--ink); border: 1px solid currentColor; border-radius: 9px; font: 16px/1.25 Georgia,serif }
+#wallet, .tabs, .item { display: flex; align-items: center }
+#wallet { gap: 5px; font-variant-numeric: tabular-nums }
+#wallet b { font: 19px Georgia,serif }
+#scene { display: block; width: 100%; image-rendering: pixelated }
+#project { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline; width: 100%; text-align: left; padding: 12px 15px 15px; gap: 9px }
+#project.idle .track { display: none }
+#project.idle #progress { font-size: 17px }
+#name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+:host(:not(.mini)) #project:not(.idle) { grid-template-columns: 1fr; gap: 5px }
+:host(:not(.mini)) #name { white-space: normal }
+:host(:not(.mini)) #progress { margin-bottom: 3px }
+#progress { font-size: 13px; font-variant-numeric: tabular-nums }
+.track { grid-column: 1 / -1; background: color-mix(in srgb,currentColor 18%,transparent); height: 3px }
+.track span { display: block; background: currentColor; height: 100% }
+#reward { grid-column: 1 / -1; text-align: center }
+#reward:empty, #reward:not(:empty) ~ #name, #reward:not(:empty) ~ #progress { display: none }
+:host(.mini) #scene { display: none }
+:host(.mini) #project { padding-top: 4px }
+dialog { position: fixed; width: min(366px,94vw); max-height: 90dvh; padding: 12px 15px }
+dialog::backdrop { background: #171b193b }
+.tabs { gap: 3px; padding: 10px 0; border-bottom: 1px solid; position: sticky; top: 0; background: var(--paper) }
+dialog:not(#switch) { padding-top: 0 }
+#switch h2 { font: normal 21px Georgia,serif; margin: 6px 0 }
+#loss { font: 14px/1.5 system-ui,sans-serif }
+.actions { display: flex; justify-content: space-between; gap: 4px }
+#discard { border: 1px solid; font-size: 15px }
+.item em { font-size: 14px; display: block; margin: 3px 0 }
+.item.active { background: color-mix(in srgb,currentColor 8%,transparent) }
+.tabs [aria-pressed=true], .tabs [aria-pressed=true]:hover { background: var(--ink); color: var(--paper) }
+#close { margin-left: auto }
+.item { width: 100%; text-align: left; padding: 14px 6px; justify-content: space-between; gap: 9px; border-bottom: 1px solid color-mix(in srgb,currentColor 23%,transparent); border-radius: 0 }
+.item small { display: block; margin-top: 4px }
+.item small span { white-space: nowrap }
+.item > span:last-child { flex-shrink: 0; font-size: 14px }
+.item canvas { image-rendering: pixelated; width: 52%; border: 1px solid }
+#note { font: 13px/1.5 system-ui,sans-serif; margin: 12px 4px 4px }
+#items h3 { margin: 18px 6px 4px; font: normal 20px Georgia,serif }
+#items p { margin: 0 6px 4px; font: 13px/1.4 system-ui,sans-serif }
+@media (max-width: 840px) {
+    :host(.mini) #project { padding: 8px 0 8px 12px; gap: 4px; min-width: 0 }
+    :host(.mini) #name { font-size: 15px }
+}
+@media (max-width: 355px) {
+    .tabs button { padding-inline: 6px }
+}

@@ -11,15 +11,7 @@
         document.documentElement.dataset.mode = ['light', 'dark'].includes(mode) ? mode : 'auto';
         const dark = mode === 'dark' || (document.documentElement.dataset.mode === 'auto' && systemDark.matches);
         document.documentElement.classList.toggle('dark', dark);
-        const picker = document.querySelector('#mode');
-        if (picker) {
-          picker.value = document.documentElement.dataset.mode;
-          const icon = document.querySelector('#editorAppearance use');
-          if (icon) {
-            icon.setAttribute('href', '/assets/icons.svg#' + picker.value);
-            picker.title = 'Dashboard appearance: ' + picker.selectedOptions[0].textContent;
-          }
-        }
+        window.dispatchEvent(new Event('kitty:appearance'));
       }
       systemDark.addEventListener('change', () => applyMode(document.documentElement.dataset.mode));
       applyMode(document.cookie.split('; ').find(item => item.startsWith(modeKey+'='))?.split('=')[1]);

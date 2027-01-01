@@ -242,6 +242,7 @@ window.editorReady = (async () => {
         extra.at = new Date($('#when').value).toISOString();
       }
       await send(action, extra);
+      if (action === 'publish') window.dispatchEvent(new Event('kitty:published'));
       location.replace(action === 'trash' ? '/dashboard' : endpoint);
     } catch (error) {
       tab?.close();

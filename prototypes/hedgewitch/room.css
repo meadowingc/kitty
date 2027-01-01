@@ -1,0 +1,94 @@
+@font-face {
+  font-family: Departure;
+  src: url('../../assets/fonts/DepartureMono-Regular.woff2');
+}
+* { box-sizing: border-box }
+:root {
+  --paper: #faf9f5; --ink: #302d44; --dim: #716e7b; --rule: #e3dfda;
+  --purple: #6755a1; --wash: #ece8f6;
+  color: var(--ink); background: var(--paper); font: 15px system-ui, sans-serif;
+}
+.dark {
+  color-scheme: dark;
+  --paper: #1c1b25; --ink: #f1eefa; --dim: #b9b5c5; --rule: #393644;
+  --purple: #c7bbfa; --wash: #362f4c;
+}
+.dark img { background: #ffe0b9; border-radius: 50%; padding: 3px }
+body { margin: 0 }
+button { cursor: pointer; border: none; color: inherit; background: none; padding: 0; font: inherit }
+button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
+svg { width: 19px; height: 19px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; fill: none }
+header, strong, header button, footer, nav, nav button, #grip, #grip button, #money, #project > div { display: flex; align-items: center }
+header { border-bottom: 1px solid var(--rule); padding: 0 5vw; height: 70px; gap: 20px; color: var(--dim) }
+strong { gap: 9px; color: var(--ink); font: bold 25px Georgia,serif; letter-spacing: -.9px }
+header span { padding-left: 20px; border-left: 1px solid var(--rule) }
+header button { margin-left: auto; width: 40px; height: 40px; justify-content: center; border-radius: 50% }
+header button:hover { background: var(--wash) }
+main {
+  width: min(90%, 1250px); margin: clamp(3rem, 11vh, 9rem) auto 0;
+  display: grid; grid-template-columns: minmax(0,1fr) clamp(335px,34vw,420px); gap: 7%;
+}
+nav { gap: 4px; margin: 0 0 36px -9px }
+nav button {
+  border: 1px solid transparent; padding: 6px 10px 6px 6px; font-size: .92rem;
+  border-radius: 10px; color: var(--dim); gap: 8px; font-weight: 500;
+}
+nav button:hover { border-color: var(--rule) }
+nav button[aria-pressed=true] { color: var(--purple); background: var(--wash); border-color: color-mix(in srgb,var(--purple) 28%,transparent) }
+nav canvas { width: 38px; height: 30px; border-radius: 5px; object-fit: cover }
+input, textarea { display: block; width: 100%; outline: none; padding: 0; border: 0; color: inherit; background: transparent; caret-color: var(--purple) }
+input { font: 500 clamp(35px,4vw,56px)/1.3 Georgia,serif; letter-spacing: -.04em; margin-bottom: 17px }
+textarea { resize: none; font: 1.43rem/1.78 Georgia,serif; height: clamp(245px,43vh,600px); scrollbar-width: thin }
+footer { border-top: 1px solid var(--rule); padding: 1em 0; justify-content: space-between; font-size: .86rem; color: var(--dim) }
+aside {
+  --frame: #2d1d38; --edge: #543349; --label: #ffe4bf; --bar: #ffa95f; --bed: #140e23;
+  background: var(--frame); color: var(--label); align-self: start; margin-top: 30px;
+  border: 2px solid var(--bed); box-shadow: inset 0 0 0 1px var(--edge), 0 22px 48px -12px #27162855, 0 3px 6px #29192222;
+  border-radius: 15px; overflow: hidden; z-index: 2; font: 14px/1.25 Departure,monospace;
+  user-select: none; position: relative;
+}
+aside[data-scene="1"] { --frame: #c4d790; --edge: #edfab4; --label: #1f312b; --bar: #658450; --bed: #304838 }
+aside[data-scene="2"] { --frame: #262042; --edge: #574074; --label: #ffe6e2; --bar: #ff9aae; --bed: #171531 }
+#grip { cursor: grab; touch-action: none; height: 39px; padding: 0 5px 0 10px; gap: 3px; border-bottom: 1px solid var(--bed) }
+#grip:active { cursor: grabbing }
+#grip b { font-weight: normal }
+.dots { stroke-width: 3; opacity: .55; width: 15px; margin-right: 3px }
+#grip button { justify-content: center; width: 34px; height: 32px; border-radius: 7px; color: var(--label) }
+#grip button:hover { background: var(--edge) }
+#grip button svg { width: 17px }
+#money { margin-left: auto; gap: 7px; padding: 0 8px }
+i { width: 12px; height: 14px; background: #ffb03e; border-radius: 48%; border: 2px solid #ffe385; box-shadow: 2px 0 #cd6b30, 0 1px 0 1px #532b32, inset 2px 0 #ec8733 }
+#picture { display: block; width: 100%; image-rendering: pixelated }
+#project { padding: 13px 16px 16px; border-top: 1px solid var(--bed) }
+#project > div { justify-content: space-between }
+#progress { font-size: 12px; opacity: .9 }
+.track { margin-top: 10px; height: 7px; border-radius: 2px; background: var(--bed); overflow: hidden }
+.track div { background: var(--bar); height: 100%; box-shadow: inset 0 2px #fff6; transition: width .2s }
+aside.moved { position: fixed; margin: 0 }
+#portrait, aside.mini #picture, aside.mini #project, aside.mini #size, aside.mini b { display: none }
+aside.mini #portrait { display: block; width: 54px; height: 54px; image-rendering: pixelated }
+aside.mini #grip { border: none; height: 54px; padding-left: 5px }
+aside.mini #hide svg { transform: rotate(90deg) }
+@media(max-width: 920px) {
+  main { gap: 4%; grid-template-columns: minmax(0,1fr) 320px }
+  nav button { font-size: .8rem; gap: 4px; padding-inline: 4px }
+}
+@media(max-width: 760px) {
+  header { height: 54px; font-size: 13px; gap: 14px }
+  header span { padding-left: 14px }
+  strong { font-size: 22px }
+  strong img { width: 27px; height: 27px }
+  main { display: flex; flex-direction: column; width: min(92%,540px); margin: 15px auto 0 }
+  section { display: contents }
+  nav { justify-content: center; margin: 0 auto 14px; gap: 3px; width: 100% }
+  nav canvas { width: clamp(24px,8vw,37px); height: 24px }
+  nav button { font-size: clamp(11px,3.25vw,14px); padding: 5px; gap: 5px }
+  aside { align-self: center; margin: 0 0 20px; width: min(100%, 322px); font-size: 13px; border-radius: 12px }
+  #grip { height: 35px }
+  #project { padding: 9px 12px 12px }
+  .track { margin-top: 6px; height: 5px }
+  input { order: 1; font-size: 32px; margin-bottom: 8px }
+  textarea { order: 2; font-size: 18px; height: 28dvh; min-height: 160px }
+  footer { order: 3; font-size: 12px }
+}
+@media(prefers-reduced-motion: reduce) { .track div { transition: none } }

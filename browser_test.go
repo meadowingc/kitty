@@ -799,6 +799,157 @@ func TestTaskShortcutInBrowser(t *testing.T) {
 	p.MustWait(`() => document.querySelector('#paper textarea')?.value.endsWith('- [x] Notes')`)
 }
 
+func TestHedgewitchInBrowser(t *testing.T) {
+	p, app, _ := writingBrowser(t)
+	p.MustSetViewport(1280, 800, 1, false)
+	p.MustNavigate(app + "/dashboard/entry/new").MustWaitLoad()
+	const widget = `document.querySelector('#widgetDock aside')`
+	if !p.MustEval(`() => ` + widget + `.hidden`).Bool() {
+		t.Fatal("widget opened without opting in")
+	}
+	p.MustElement("#widgets").MustClick()
+	p.MustElement("#toggleHedgewitch").MustClick()
+	p.MustWait(`() => ` + widget + `.shadowRoot?.querySelector('#scene')?.offsetWidth > 0`)
+	click := func(selector string) {
+		t.Helper()
+		p.MustEval(`selector => `+widget+`.shadowRoot.querySelector(selector).click()`, selector)
+	}
+	progress := func(want string) {
+		t.Helper()
+		if got := p.MustEval(`() => ` + widget + `.shadowRoot.querySelector('#progress').textContent`).Str(); got != want {
+			t.Fatalf("project progress %q, want %q", got, want)
+		}
+	}
+	progress("→")
+	click("#project")
+	click(".item")
+	p.MustElement("#title").MustInput("Title")
+	p.MustElement("#paper textarea").MustInput("café! 1")
+	p.MustEval(`() => {
+		const input = document.querySelector('#paper textarea');
+		input.dispatchEvent(new InputEvent('input', {inputType: 'insertFromPaste', data:'pasted text'}));
+		input.dispatchEvent(new Event('input'));
+		input.select();
+		input.dispatchEvent(new KeyboardEvent('keydown', {key: 'b', ctrlKey: true, bubbles: true, cancelable: true}));
+	}`)
+	progress("1 / 1,000 words")
+	click("#collapse")
+	p.MustElement("#focusMode").MustClick()
+	p.MustElement("#focusBar #widgets").MustWaitVisible()
+	p.Keyboard.MustType(input.KeyA)
+	progress("2 / 1,000 words")
+	click("#project")
+	click(".item + .item")
+	click("#keep")
+	click("#close")
+	progress("2 / 1,000 words")
+	p.MustElement("#focusMode").MustClick()
+	p.MustElement(`[data-action="publish"]`).MustClick()
+	p.MustWait(`() => document.querySelector('[data-action=unpublish]') && ` + widget + `?.shadowRoot?.querySelector('#reward')?.textContent.includes('Published')`)
+	progress("2 / 1,000 words")
+	if !p.MustEval(`() => ` + widget + `.classList.contains('mini') && ` + widget + `.shadowRoot.querySelector('#stars').textContent === '0'`).Bool() {
+		t.Fatal("publishing changed window state or granted stars")
+	}
+	p.MustNavigate(app + "/dashboard/entry/new").MustWaitLoad()
+	p.MustWait(`() => !!` + widget + `?.shadowRoot?.querySelector('#project')`)
+	progress("2 / 1,000 words")
+	click("#project")
+	click(".item + .item")
+	click("#discard")
+	progress("0 / 3,000 words")
+	click("#dismiss")
+	p.MustElement("#title").MustInput("Paused")
+	p.MustElement("#widgets").MustClick()
+	p.MustElement("#toggleHedgewitch").MustClick()
+	progress("0 / 3,000 words")
+	p.MustElement("#paper textarea").MustInput(strings.Repeat("hello ", 3000))
+	if !p.MustEval(`() => {
+		const root = document.querySelector('#widgetDock aside').shadowRoot;
+		return root.querySelector('#stars').textContent === '5' && root.querySelector('#name').textContent === 'Choose a project';
+	}`).Bool() {
+		t.Fatal("finishing the letter should award stars once and leave no active project")
+	}
+	click("#wallet")
+	click(".item + .item")
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
+	p.MustReload()
+	p.MustWait(`() => ` + widget + `?.shadowRoot?.querySelector('#stars')?.textContent === '0'`)
+	click("#wallet")
+	if !p.MustEval(`() => ` + widget + `.shadowRoot.querySelector('.item + .item').textContent.includes('In use')`).Bool() {
+		t.Fatal("ink purchase did not persist")
+	}
+	click("#close")
+	p.MustElement("#editorAppearance").MustClick()
+	p.MustElement("#editorAppearance").MustClick()
+	click("#wallet")
+	if !p.MustEval(`() => {
+		const host = document.querySelector('#widgetDock aside');
+		const ink = host.shadowRoot.querySelector('.item + .item');
+		return ink.textContent.includes('In use') && getComputedStyle(ink).backgroundColor === getComputedStyle(host).backgroundColor;
+	}`).Bool() {
+		t.Fatal("switching appearance lost the selected ink or did not update the shop")
+	}
+}
+
+func TestWidgetWindowInBrowser(t *testing.T) {
+	p, app, _ := writingBrowser(t)
+	p.MustSetViewport(1280, 800, 1, false)
+	p.MustNavigate(app + "/dashboard/entry/new")
+	p.MustElement("#widgets").MustClick()
+	p.MustElement("#toggleHedgewitch").MustClick()
+	p.MustWait(`() => {
+		const host = document.querySelector('#widgetDock aside');
+		return !host.hidden && host.getBoundingClientRect().left > document.querySelector('#paper').getBoundingClientRect().right;
+	}`)
+	before := p.MustEval(`() => {
+		const host = document.querySelector('#widgetDock aside');
+		const width = host.offsetWidth;
+		host.shadowRoot.querySelector('#size').click();
+		const {x, y} = host.shadowRoot.querySelector('#move').getBoundingClientRect();
+		return [width, host.offsetWidth, x, y];
+	}`).Arr()
+	if before[0].Num() == before[1].Num() {
+		t.Fatal("resize did not change the widget width")
+	}
+	p.Mouse.MustMoveTo(before[2].Num()+5, before[3].Num()+5).MustDown("left")
+	p.Mouse.MustMoveTo(240, 190).MustUp("left")
+	left := p.MustEval(`() => document.querySelector('#widgetDock aside').offsetLeft`).Num()
+	if left <= 0 || left > 240 {
+		t.Fatal("drag did not move the window")
+	}
+	p.MustReload()
+	p.MustWait(`(left, width) => {
+		const host = document.querySelector('#widgetDock aside');
+		return host?.offsetLeft === left && host.offsetWidth === width;
+	}`, left, before[1].Num())
+}
+
+func TestOfflineHedgewitchInBrowser(t *testing.T) {
+	p, app, disconnect := offlineBrowser(t)
+	p.MustSetViewport(390, 844, 1, true)
+	disconnect(true)
+	p.MustNavigate(app + "/dashboard")
+	p.MustElement("#newOffline").MustClick()
+	p.MustElement("#widgets").MustClick()
+	p.MustElement("#toggleHedgewitch").MustClick()
+	p.MustWait(`() => {
+		const host = document.querySelector('#widgetDock aside');
+		return host?.shadowRoot?.querySelector('#scene')?.offsetWidth > 0 && getComputedStyle(host).position === 'static';
+	}`)
+	p.MustEval(`() => {
+		const root = document.querySelector('#widgetDock aside').shadowRoot;
+		root.querySelector('#project').click();
+		root.querySelector('.item').click();
+	}`)
+	p.MustElement("#paper textarea").MustInput("hello")
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved locally'`)
+	p.MustReload()
+	p.MustWait(`() => document.querySelector('#widgetDock aside')?.shadowRoot?.querySelector('#progress')?.textContent === '1 / 1,000 words'`)
+	if !p.MustEval(`() => document.querySelector('#paper textarea').value === 'hello' && document.documentElement.scrollWidth <= innerWidth`).Bool() {
+		t.Fatal("offline widget lost writing or overflowed the viewport")
+	}
+}
+
 func TestWorkspaceInBrowser(t *testing.T) {
 	p, app, _ := writingBrowser(t)
 	p.MustSetViewport(1200, 800, 1, false)
@@ -901,24 +1052,34 @@ func TestWorkspaceAppearanceInBrowser(t *testing.T) {
 	mode.MustSelect("Light")
 	p.MustSetViewport(390, 844, 1, true)
 	p.MustNavigate(app + "/dashboard/entry/new").MustWaitLoad()
-	p.MustElement(".shortcuts #mode").MustSelect("Dark")
+	p.MustElement(".shortcuts #editorAppearance").MustClick()
 	p.MustWait(`() => document.documentElement.classList.contains('dark') && document.querySelector('#editorAppearance use').getAttribute('href').endsWith('#dark')`)
 	if p.MustElement("#status").MustText() != "Autosave on" {
 		t.Fatal("switching appearance marked the empty draft as edited")
 	}
-	p.MustElement(".shortcuts #mode").MustSelect("Light")
+	p.MustElement(".shortcuts #editorAppearance").MustClick()
+	p.MustWait(`() => document.documentElement.dataset.mode === 'auto'`)
+	p.MustElement(".shortcuts #editorAppearance").MustClick()
 	p.MustElement("#focusMode").MustClick()
 	p.MustElement("#workspaceTheme").MustWaitVisible().MustSelect("Pocket")
 	if !p.MustEval(`() => document.documentElement.dataset.workspace === 'pocket' &&
 		getComputedStyle(document.body).colorScheme === 'light' && document.documentElement.scrollWidth <= innerWidth`).Bool() {
 		t.Fatal("switching themes in mobile focus mode lost the appearance or overflowed")
 	}
-	p.MustElement("#focusBar #mode").MustSelect("Auto (follow device)")
-	p.MustWait(`() => document.documentElement.classList.contains('dark')`)
+	p.MustElement("#focusBar #widgets").MustClick()
+	p.MustElement("#toggleHedgewitch").MustClick()
+	const paper = `getComputedStyle(document.querySelector('#widgetDock aside')).backgroundColor`
+	p.MustWait(`() => !document.querySelector('#widgetDock aside').hidden`)
+	day := p.MustEval(`() => ` + paper).Str()
+	p.MustElement("#focusBar #editorAppearance").MustClick()
+	p.MustWait(`day => document.documentElement.dataset.mode === 'dark' && `+paper+` !== day`, day)
+	p.MustElement("#focusBar #editorAppearance").MustClick()
+	p.MustWait(`() => document.documentElement.dataset.mode === 'auto' && document.documentElement.classList.contains('dark')`)
 	device("light")
-	p.MustWait(`() => !document.documentElement.classList.contains('dark')`)
+	p.MustWait(`day => !document.documentElement.classList.contains('dark') && `+paper+` === day`, day)
 	p.MustElement("#focusMode").MustClick()
-	p.MustElement(".shortcuts #mode").MustSelect("Dark")
+	p.MustElement(".shortcuts #editorAppearance").MustClick()
+	p.MustElement(".shortcuts #editorAppearance").MustClick()
 	p.MustNavigate(app + "/dashboard/settings#workspace").MustWaitLoad()
 	if got := p.MustElement("#mode").MustProperty("value").Str(); got != "dark" {
 		t.Fatalf("workspace settings did not reflect the editor choice: %s", got)

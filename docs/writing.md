@@ -23,9 +23,9 @@ into tasks. Press it again to check or uncheck them. Existing bullets and
 indentation are preserved.
 
 Choose a [workspace theme](customization.md#workspace-themes) and appearance
-in **Settings → Workspace**. The monitor, sun or moon icon beside **Focus**
-switches between Auto, Light and Dark. In **Focus** mode it moves to the
-bottom bar, next to the theme menu.
+in **Settings → Workspace**. Click the monitor, sun or moon beside **Focus**
+to cycle through Auto (follow device), Light and Dark. In **Focus** mode
+it moves to the bottom bar, next to the theme menu.
 
 Save from content changes, including paste, toolbar edits and mobile input.
 At most one save is in flight per editor. Keep newer input pending; acknowledge
@@ -33,6 +33,24 @@ only the submitted version. An obsolete revision must not overwrite newer
 work. Offer recovery and comparison, not silent replacement. Local recovery
 is scoped by site and entry and isn't a substitute for server confirmation.
 Preview uses the public renderer privately, not a temporary public URL.
+
+## Writing with Hedgewitch
+
+Choose **Widgets** beside Appearance, then **Open** next to Hedgewitch.
+Choose her project. Every five letters you type in a title or entry give
+her one project word. Rewriting counts, but pasting, deleting and formatting
+don't. Kitty's own word count is unchanged.
+
+Finish a project to earn stars for the ink shop. Each ink has light and dark
+versions that follow the dashboard appearance. Switching projects discards
+unfinished progress, not your writing or stars. Publishing gets a celebration
+but no extra stars.
+
+Drag the top bar or focus it and use the arrow keys to move the window. Drag
+it back to the right edge to make room beside the manuscript. On small screens
+it sits above the writing instead. Minimise to keep earning progress or close
+to pause. Projects and purchases carry across entries, including offline,
+but only in this browser for this account. Clearing browser data removes them.
 
 ## Writing offline
 
