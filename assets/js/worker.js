@@ -1,12 +1,14 @@
-// The server prefixes this script with the release-specific cache name.
-importScripts('/assets/js/sync.js');
+// The server prefixes this script with the release revision.
+const build = 'kitty-assets-' + revision;
+const base = `/assets/${revision}/`;
+importScripts(base + 'js/sync.js');
 const assets = [
   'kitty.svg', 'icons.svg', 'reading.svg', 'workspace-day.svg', 'workspace-night.svg', 'fonts/DepartureMono-Regular.woff2',
   'kitty.webmanifest', 'kitty-192.png', 'kitty-512.png', 'css/main.css', 'css/studio.css', 'css/workspace.css',
   'js/overtype.min.js', 'js/formatting.js', 'js/editor.js', 'js/highlight.js', 'js/wiki.js',
   'js/widgets.js', 'js/hedgewitch.js', 'js/moon.js', 'js/vignette.js', 'css/widget.css', 'css/hedgewitch.css',
-  'js/workspace.js', 'js/library.js', 'js/sync.js'
-].map(name => '/assets/' + name);
+  'js/workspace.js', 'js/library.js', 'js/sync.js', 'js/progress.js'
+].map(name => base + name);
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(build).then(cache =>
@@ -15,8 +17,19 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
+    // An offline editor may still reference the previous release until the
+    // next successful library refresh. Keep its exact scripts available.
+    const shells = await Promise.all(['/dashboard/offline', '/dashboard/offline/editor'].map(async path => {
+      const shell = await caches.match(path, {cacheName: 'kitty-device'});
+      return shell ? shell.text() : '';
+    }));
     for (const key of await caches.keys()) {
-      if (key.startsWith('kitty-assets-') && key !== build) await caches.delete(key);
+      if (!key.startsWith('kitty-assets-') || key === build) continue;
+      const previous = key.slice('kitty-assets-'.length);
+      if (shells.some(html => html.includes(`/assets/${previous}/`))) continue;
+      if (shells.some(html => html.includes('/assets/js/library.js')) &&
+          await caches.match('/assets/js/library.js', {cacheName: key})) continue;
+      await caches.delete(key);
     }
     await self.clients.claim();
   })());
@@ -50,8 +63,12 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== location.origin) return;
-  if (assets.includes(url.pathname)) {
-    event.respondWith(caches.match(url.pathname, {cacheName: build}).then(hit => hit || fetch(request)));
+  if (url.pathname.startsWith('/assets/')) {
+    if (url.pathname.startsWith(base) && !/^[a-f0-9]{40}$/.test(revision)) {
+      event.respondWith(fetch(request).catch(() => caches.match(request)));
+    } else {
+      event.respondWith(caches.match(request).then(hit => hit || fetch(request)));
+    }
     return;
   }
   const photo = /^\/dashboard\/media\/([0-9a-f-]{36})\.webp$/.exec(url.pathname);

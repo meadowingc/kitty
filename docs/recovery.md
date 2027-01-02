@@ -21,6 +21,11 @@ credentials, account records, sessions or domain validation secrets here.
 Validate the entire tree before restoring into an empty site. Reverify
 domains rather than assuming ownership transfers.
 
+If you play Hedgewitch, `kitty.yaml` also contains your saved manuscript
+progress, stars, ink collection and scene. Browser sync receipts and window
+positions stay out of the source tree. Restoring a site restores the game;
+restoring one entry from history leaves it alone.
+
 **Source backups are not public website exports.** Publishing a source repo
 makes drafts and history available to everyone. Removing a file later does
 not erase earlier commits or copies. Recommend a private remote, but allow

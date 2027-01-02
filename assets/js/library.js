@@ -65,8 +65,8 @@ const library = (() => {
 
   async function prepare(setup = false) {
     const registration = await navigator.serviceWorker.register('/dashboard-worker.js', {scope: '/dashboard'});
-    if (!registration.active && registration.installing) {
-      const worker = registration.installing;
+    const worker = registration.installing || registration.waiting;
+    if (worker) {
       await new Promise((resolve, reject) => {
         worker.onstatechange = () => {
           if (worker.state === 'activated') resolve();
@@ -80,6 +80,10 @@ const library = (() => {
       if (!response.ok) throw new Error('Could not prepare the offline editor.');
       if (response.headers.get('X-Kitty-Site') !== site) throw new Error('Sign in again to prepare this library.');
       const html = await response.text();
+      // Never replace a working offline shell if the release changed during
+      // installation or its worker failed to finish precaching the new files.
+      const script = html.match(/src="(\/assets\/[^/"]+\/js\/library\.js)"/)?.[1];
+      if (!script || !await caches.match(script)) throw new Error('Could not download the offline editor. Try again.');
       return [path, new Response(html, {headers: {'Content-Type':'text/html; charset=utf-8', 'X-Kitty-Site': site}})];
     }));
     if (!setup && localStorage.getItem(key) !== account + site) return;

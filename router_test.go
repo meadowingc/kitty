@@ -41,6 +41,92 @@ func newFixture(t *testing.T) *fixture {
 	return &fixture{t: t, router: initRouter(), host: "app.example.org", cookies: map[string]*http.Cookie{}}
 }
 
+func TestReleaseAssets(t *testing.T) {
+	previous := buildRevision
+	t.Cleanup(func() { buildRevision = previous })
+	buildRevision = strings.Repeat("a", 40)
+	f := newFixture(t)
+	base := "/assets/" + buildRevision + "/"
+	f.signup("writer")
+	editor := f.request(f.host, "/dashboard/entry/new", nil, 200).Body.String()
+	for _, name := range []string{"css/workspace.css", "js/widgets.js", "icons.svg", "kitty.webmanifest"} {
+		if !strings.Contains(editor, base+name) {
+			t.Fatalf("missing release URL for %s", name)
+		}
+		asset := f.request(f.host, base+name, nil, 200)
+		if !strings.Contains(asset.Header().Get("Cache-Control"), "immutable") || asset.Header().Get("Set-Cookie") != "" {
+			t.Fatalf("unexpected release asset headers: %v", asset.Header())
+		}
+	}
+	worker := f.request(f.host, "/dashboard-worker.js", nil, 200)
+	if !strings.Contains(worker.Body.String(), buildRevision) || !strings.Contains(worker.Header().Get("Cache-Control"), "no-store") {
+		t.Fatal("worker must refresh and load the current revision")
+	}
+	buildRevision = strings.Repeat("b", 40)
+	f.router = initRouter()
+	f.request(f.host, base+"js/widgets.js", nil, 404)
+	if strings.Contains(f.request(f.host, "/assets/js/widgets.js", nil, 200).Header().Get("Cache-Control"), "immutable") {
+		t.Fatal("unversioned URLs must remain revalidatable")
+	}
+}
+
+func TestHedgewitchSync(t *testing.T) {
+	f := newFixture(t)
+	f.signup("alice")
+	var s database.Site
+	if err := database.GetDB().First(&s).Error; err != nil {
+		t.Fatal(err)
+	}
+	const path = "/dashboard/hedgewitch"
+	desk, phone, run := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	save := func(device string, sequence int, actions string, status int) database.Hedgewitch {
+		t.Helper()
+		form := url.Values{"batch": {`{"sequence":` + strconv.Itoa(sequence) + `,"actions":[` + actions + `]}`}}
+		response := f.requestForSite(f.host, path+"?device="+device, form, status, s.Repository)
+		var result struct{ State database.Hedgewitch }
+		if status == 200 {
+			if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return result.State
+	}
+	f.request(f.host, path, nil, 409)
+	f.requestForSite(f.host, path, url.Values{}, 409, uuid.NewString())
+	f.request(f.host, "/dashboard/entry/"+uuid.NewString(), url.Values{
+		"action": {"save"}, "version": {"0"}, "type": {"post"}, "title": {"Evening pages"},
+	}, 200)
+	write := `{"kind":"write","run":"` + run + `","letters":7500}`
+	save(desk, 1, `{"kind":"start","value":"Letter to the coven","run":"`+run+`"},`+write, 200)
+	if got := save(desk, 1, write, 200); got.Letters != 7500 || got.Balance != 0 {
+		t.Fatalf("retry counted twice: %+v", got)
+	}
+	if got := save(phone, 1, write, 200); got.Project != "" || got.Balance != 5 {
+		t.Fatalf("second device failed to finish project: %+v", got)
+	}
+	buy := `{"kind":"ink","value":"Blackberry"}`
+	save(desk, 2, write+`,`+buy, 200)
+	if got := save(phone, 2, buy, 200); got.Balance != 0 || got.Colors != "Blackberry" || len(got.Owned) != 2 {
+		t.Fatalf("stale completion or repeated purchase: %+v", got)
+	}
+	save(desk, 3, `{"kind":"art","value":"Moonrise"},{"kind":"write","letters":-5}`, 400)
+	if got := save(desk, 3, `{"kind":"ink","value":"Midnight"}`, 200); got.Art == "Moonrise" || got.Colors != "Blackberry" {
+		t.Fatalf("accepted a partial batch or overspent: %+v", got)
+	}
+	legacy := `{"kind":"import","legacy":{"colors":"Midnight","owned":["Sage","Midnight"],"balance":3,"art":"One Line"}}`
+	tablet := uuid.NewString()
+	save(tablet, 1, legacy, 200)
+	if got := save(tablet, 1, legacy, 200); got.Balance != 3 || got.Colors != "Blackberry" || len(got.Owned) != 3 {
+		t.Fatalf("lost an earlier purchase or duplicated an import: %+v", got)
+	}
+	save(tablet, 2, legacy, 400)
+	var latest database.Change
+	if err := database.GetDB().Where("site_id=?", s.ID).Last(&latest).Error; err != nil ||
+		latest.Message != "Edit draft: Evening pages" || latest.Source.Hedgewitch == nil {
+		t.Fatalf("coalesced checkpoint lost draft title or game: %q, %v", latest.Message, err)
+	}
+}
+
 func TestInstanceAdministration(t *testing.T) {
 	f := newFixture(t)
 	f.signup("operator")

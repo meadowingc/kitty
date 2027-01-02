@@ -33,6 +33,8 @@ func renderPage(w http.ResponseWriter, r *http.Request, name string, data any, s
 		"Prefix": sitePrefix(), "Suffix": suffix(), "MaxHandleLength": maxHandleLength(),
 		"CurrentUser": user, "Invite": inviteOnly(), "Admin": user != nil && isAdmin(user.ID),
 		"CSRFToken": csrf.Token(r), "CSRFField": csrf.TemplateField(r),
+		"Projects": witchProjects,
+		"Inks":     inkCost,
 	}
 	if r.URL.Path == "/dashboard/offline" || r.URL.Path == "/dashboard/offline/editor" {
 		global["Shell"], global["CSRFToken"], global["CSRFField"] = true, "", ""
@@ -40,8 +42,13 @@ func renderPage(w http.ResponseWriter, r *http.Request, name string, data any, s
 	if name == "signup" && status != http.StatusForbidden {
 		global["InviteCode"] = r.PostForm.Get("invite")
 	}
+	base, _ := r.Context().Value(assetBaseKey{}).(string)
+	if base == "" {
+		base = "/assets/"
+	}
 	t, err := template.New("layout.html").Funcs(template.FuncMap{
-		"join": strings.Join, "origin": Origin, "short": shortOrigin,
+		"assets": func() string { return base },
+		"join":   strings.Join, "origin": Origin, "short": shortOrigin,
 		"contains": slices.Contains[[]string, string], "label": fieldLabel,
 	}).ParseFiles("templates/layout.html", "templates/"+name+".html")
 	var b bytes.Buffer
@@ -109,13 +116,15 @@ func change(user uint, fn func(*gorm.DB, *database.Site) (string, bool, error)) 
 		if message == "" {
 			return nil
 		}
-		return s.Queue(tx, message, strings.HasPrefix(message, "Edit draft"))
+		return s.Queue(tx, message, strings.HasPrefix(message, "Edit draft") || message == database.HedgewitchCheckpoint)
 	})
 }
 
 func DashboardRoutes(r chi.Router) {
 	r.Get("/", dashboard)
 	r.Get("/library", library)
+	r.Get("/hedgewitch", hedgewitch)
+	r.Post("/hedgewitch", hedgewitch)
 	r.Get("/offline", dashboard)
 	r.Get("/offline/editor", dashboard)
 	r.Get("/admin", administration)

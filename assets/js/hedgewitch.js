@@ -8,25 +8,9 @@ const drawings = [
   {name: 'One Line', draw: vignette, snooze: [89, 42, -1]}
 ];
 const inks = [
-  {name: 'Sage', cost: 0, light: {ink: '#273630', paper: '#e6ecdd'}, dark: {ink: '#d4e3c5', paper: '#23312c'}},
-  {name: 'Blackberry', cost: 5, light: {ink: '#3c2a44', paper: '#f1e5ee'}, dark: {ink: '#efd5e7', paper: '#33263a'}},
-  {name: 'Midnight', cost: 10, light: {ink: '#28334c', paper: '#e2e8f4'}, dark: {ink: '#eae8c9', paper: '#212838'}}
-];
-const originals = [
-  {name: 'Journal entry', task: 'One evening in her own words.', words: 1000, stars: 1},
-  {name: 'Letter to the coven', task: 'Share the latest village gossip.', words: 3000, stars: 5},
-  {name: 'Witch’s Weekly submission', task: 'Send in a story for the autumn issue.', words: 10000, stars: 19}
-];
-// Count letter runs (including internal apostrophes and hyphens) between the
-// Gutenberg plain-text markers, including notes. Round to the nearest thousand.
-const volumes = [
-  {name: 'The Golden Calf, Which the World Adores, and Desires', author: 'Johann Friedrich Helvetius', edition: 14641, words: 16000, stars: 33},
-  {name: 'The Kybalion', author: 'Three Initiates', edition: 14209, words: 34000, stars: 78},
-  {name: 'Alchemy: Ancient and Modern', author: 'H. Stanley Redgrove', edition: 43240, words: 41000, stars: 99},
-  {name: 'The Book of Talismans, Amulets, and Zodiacal Gems', author: 'William Thomas & Kate Pavitt', edition: 78789, words: 60000, stars: 150},
-  {name: 'The Folk-lore of Plants', author: 'T. F. Thiselton-Dyer', edition: 10118, words: 76000, stars: 198},
-  {name: 'Hidden Symbolism of Alchemy and the Occult Arts', author: 'Herbert Silberer · tr. Smith Ely Jelliffe', edition: 27755, words: 113000, stars: 316},
-  {name: 'The Golden Bough: A Study of Magic and Religion', author: 'James George Frazer · abridged', edition: 3623, words: 410000, stars: 1435}
+  {name: 'Sage', light: {ink: '#273630', paper: '#e6ecdd'}, dark: {ink: '#d4e3c5', paper: '#23312c'}},
+  {name: 'Blackberry', light: {ink: '#3c2a44', paper: '#f1e5ee'}, dark: {ink: '#efd5e7', paper: '#33263a'}},
+  {name: 'Midnight', light: {ink: '#28334c', paper: '#e2e8f4'}, dark: {ink: '#eae8c9', paper: '#212838'}}
 ];
 const lettersPerWord = 5;
 const format = n => n.toLocaleString('en-US');
@@ -42,7 +26,7 @@ export function preview(canvas, saved) {
   art.draw(canvas)(1, 'writing', ink, paper);
 }
 
-export function create(root, read, save) {
+export function create(root, {read, dispatch, projects, inks: costs}) {
   const $ = selector => root.querySelector(selector);
   const widget = root.host;
   $('#tools').innerHTML = `
@@ -78,7 +62,7 @@ export function create(root, read, save) {
   const opened = performance.now();
   function refresh() {
     const saved = read();
-    project = [...originals, ...volumes].find(p => p.name === saved.project);
+    project = projects.find(p => p.name === saved.project);
     letters = project && Number.isSafeInteger(saved.letters) ? saved.letters : 0;
     balance = Number.isSafeInteger(saved.balance) ? saved.balance : 0;
     palette = inks.find(i => i.name === saved.colors) || inks[0];
@@ -89,7 +73,7 @@ export function create(root, read, save) {
       draw = art.draw(scene);
     }
     recolor();
-    update(false);
+    update();
     if (dialog.open) notebook($('.tabs [aria-pressed=true]').dataset.page);
   }
   function recolor() {
@@ -136,14 +120,13 @@ export function create(root, read, save) {
     draw(reduced.matches ? still[pose] : now / 1000, pose, colors.ink, colors.paper);
     if (pose === 'sleep') snores(reduced.matches ? 2 : (now - sleepStart) / 1000);
   }
-  function update(persist = true) {
+  function update() {
     $('#stars').textContent = format(balance);
     $('#wallet').setAttribute('aria-label', `${balance} stars · Open ink shop`);
     $('#project').classList.toggle('idle', !project);
     $('#name').textContent = project ? project.name : 'Choose a project';
     $('#progress').textContent = project ? `${format(Math.floor(letters / lettersPerWord))} / ${format(project.words)} words` : '→';
     $('.track span').style.width = project ? `${100 * letters / (project.words * lettersPerWord)}%` : '0';
-    if (persist) save({project: project?.name, letters, balance, colors: palette.name, art: art.name, owned: [...owned]});
   }
   function celebrate(message) {
     $('#reward').textContent = message;
@@ -153,13 +136,13 @@ export function create(root, read, save) {
   function write(n) {
     edited = performance.now();
     if (!project) return;
-    letters += n;
-    if (letters >= project.words * lettersPerWord) {
-      balance += project.stars;
+    const saved = dispatch({kind: 'write', letters: n});
+    letters = saved.letters;
+    balance = saved.balance;
+    if (!saved.project) {
       const finished = project.edition ? 'Transcription complete' : 'Writing complete';
       celebrate(`${finished}!  +${format(project.stars)} ✦`);
       project = undefined;
-      letters = 0;
     }
     update();
   }
@@ -168,12 +151,11 @@ export function create(root, read, save) {
   $('#keep').onclick = () => switchDialog.close();
   function choose(next) {
     function start() {
-      project = next;
-      letters = 0;
+      dispatch({kind: 'start', value: next.name});
       rewardUntil = 0;
       $('#reward').textContent = '';
-      update();
       dialog.close();
+      refresh();
     }
     if (!letters) return start();
     const words = Math.floor(letters / lettersPerWord);
@@ -196,9 +178,8 @@ export function create(root, read, save) {
       button.innerHTML = `<span>${title}<small>${detail}</small></span><span>${value}</span>`;
       if (select) button.onclick = () => {
         select();
-        update();
-        render(true);
         dialog.close();
+        refresh();
       };
       $('#items').append(button);
       return button;
@@ -207,23 +188,20 @@ export function create(root, read, save) {
       function shelf(name, description, entries) {
         $('#items').insertAdjacentHTML('beforeend', `<h3>${name}</h3><p>${description}</p>`);
         for (const p of entries) {
-          const row = item(p.name, `<em>${p.author || p.task}</em>${format(p.words)} words · <span>+${format(p.stars)} ✦</span>`,
+          const row = item(p.name, `<em>${p.detail}</em>${format(p.words)} words · <span>+${format(p.stars)} ✦</span>`,
             p === project ? 'Current' : 'Start');
           row.classList.toggle('active', p === project);
           row.onclick = () => p === project ? dialog.close() : choose(p);
         }
       }
-      shelf('Write', 'She writes something of her own.', originals);
-      shelf('Study by transcription', 'She copies a book while you write your own text.', volumes);
+      shelf('Write', 'She writes something of her own.', projects.filter(p => !p.edition));
+      shelf('Study by transcription', 'She copies a book while you write your own text.', projects.filter(p => p.edition));
       $('#note').textContent = 'Five typed letters make one project word. Switching discards progress.';
     } else if (page === 'shop') {
       for (const option of inks) {
-        const cost = owned.has(option.name) ? 0 : option.cost;
+        const cost = owned.has(option.name) ? 0 : costs[option.name];
         const button = item(option.name, 'Ink & paper', option === palette ? 'In use' : cost ? `${cost} ✦` : 'Use', () => {
-          balance -= cost;
-          owned.add(option.name);
-          palette = option;
-          recolor();
+          dispatch({kind: 'ink', value: option.name});
         });
         button.disabled = balance < cost;
         button.style.backgroundColor = tint(option).paper;
@@ -233,8 +211,7 @@ export function create(root, read, save) {
     } else {
       for (const option of drawings) {
         const button = item(option.name, option === art ? 'In use' : 'Use', '', () => {
-          art = option;
-          draw = art.draw(scene);
+          dispatch({kind: 'art', value: option.name});
         });
         const preview = document.createElement('canvas');
         option.draw(preview)(1, 'writing', colors.ink, colors.paper);

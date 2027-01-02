@@ -241,8 +241,13 @@ def check_http(origin, revision=None):
     for path in ("/", "/signin", "/signup"):
         code, _, body = request(origin + path)
         require(code == 200 and b"<html" in body.lower(), f"Page check failed: {path} HTTP {code}")
-    code, _, body = request(origin + "/assets/js/passkeys.js")
-    require(code == 200 and b"navigator.credentials" in body, "Passkey runtime asset check failed")
+        if path == "/signin":
+            # Preflight also checks the previous release, which may use stable paths.
+            script = re.search(rb'src="(/assets/(?:([0-9a-f]{40})/)?js/passkeys\.js)"', body)
+            require(script and (not script[2] or revision is None or script[2].decode() == revision),
+                    "Missing or outdated sign-in script")
+            code, _, body = request(origin + script[1].decode())
+            require(code == 200 and b"navigator.credentials" in body, "Passkey runtime asset check failed")
 
 
 def certificate_identity(path):

@@ -126,7 +126,7 @@ function stylesheet(root, name) {
   return new Promise((resolve, reject) => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = `/assets/css/${name}.css`;
+    link.href = new URL(`../css/${name}.css`, import.meta.url);
     link.onload = resolve;
     link.onerror = reject;
     root.append(link);
@@ -196,10 +196,8 @@ async function setup() {
         const [module] = await Promise.all([
           import('./hedgewitch.js'), stylesheet(frame.root, 'widget'), stylesheet(frame.root, 'hedgewitch')
         ]);
-        game = module.create(frame.root, () => read(key), data => save(key, data));
-        window.addEventListener('storage', event => {
-          if (event.key === key) game.refresh();
-        });
+        game = module.create(frame.root, witchProgress);
+        window.addEventListener('kitty:progress', game.refresh);
       }
       show(true);
       if (pendingLetters) game.write(pendingLetters);
@@ -219,12 +217,14 @@ async function setup() {
     if (!picker.open) return;
     try {
       const module = await import('./hedgewitch.js');
-      module.preview(picker.querySelector('canvas'), read(key));
+      module.preview(picker.querySelector('canvas'), witchProgress.read());
     } catch { unavailable(); }
   }
   window.addEventListener('kitty:appearance', preview);
+  window.addEventListener('kitty:progress', preview);
   launcher.onclick = () => {
     picker.showModal();
+    witchProgress.refresh();
     preview();
   };
   toggle.onclick = async () => {

@@ -49,8 +49,20 @@ but no extra stars.
 Drag the top bar or focus it and use the arrow keys to move the window. Drag
 it back to the right edge to make room beside the manuscript. On small screens
 it sits above the writing instead. Minimise to keep earning progress or close
-to pause. Projects and purchases carry across entries, including offline,
-but only in this browser for this account. Clearing browser data removes them.
+to pause. Window position, size and whether the widget is open are local to
+each browser.
+
+Your manuscript, stars, inks and scene follow your account. Kitty syncs
+letter counts, not a second copy of your writing. While offline, keep this
+browser's data until you reconnect and **Widgets** shows that progress has
+synced. Writing on two devices adds to the same manuscript. Finishing or
+discarding it closes it on both devices; late letters won't count toward a
+different project.
+
+Kitty imports previous browser-only saves automatically. If two browsers
+have old saves, the account's project and appearance take priority. You
+keep all unlocked inks, the higher star balance and the higher count for
+the same project.
 
 ## Writing offline
 

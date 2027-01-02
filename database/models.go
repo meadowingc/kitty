@@ -66,6 +66,20 @@ type Source struct {
 	Redirects                  map[string]string
 	Media                      []string
 	Entries                    map[string]*Entry `yaml:"-"`
+	Hedgewitch                 *Hedgewitch       `yaml:",omitempty" json:",omitempty"`
+	WidgetReceipts             map[string]uint64 `yaml:"-" json:",omitempty"`
+}
+
+const HedgewitchCheckpoint = "Save Hedgewitch progress"
+
+type Hedgewitch struct {
+	Project string   `json:"project"`
+	Run     string   `json:"run"`
+	Letters int      `json:"letters"`
+	Balance int      `json:"balance"`
+	Colors  string   `json:"colors"`
+	Art     string   `json:"art"`
+	Owned   []string `json:"owned"`
 }
 
 type EntryType struct {
@@ -170,11 +184,15 @@ func (s *Site) Queue(tx *gorm.DB, message string, debounce bool) error {
 	now := time.Now()
 	if debounce {
 		var last Change
-		res := tx.Select("id", "ready").Where("site_id = ?", s.ID).Order("id desc").Limit(1).Find(&last)
+		res := tx.Select("id", "ready", "message").Where("site_id = ?", s.ID).Order("id desc").Limit(1).Find(&last)
 		if res.Error != nil {
 			return res.Error
 		}
 		if last.Ready.After(now) {
+			// Keep the draft title in entry history when both saves coalesce.
+			if message == HedgewitchCheckpoint {
+				message = last.Message
+			}
 			if err := tx.Delete(&last).Error; err != nil {
 				return err
 			}

@@ -43,6 +43,8 @@ func initRouter() http.Handler {
 
 	r.Use(site.RealIPMiddleware)
 	r.Use(Logger)
+	revision := buildRevision
+	r.Use(site.Assets(revision))
 	r.Use(httprate.LimitByIP(180, time.Minute))
 	r.Use(site.LimitBody)
 
@@ -97,7 +99,6 @@ func initRouter() http.Handler {
 		r.Post("/passkeys/{id}/delete", site.PasskeyDelete)
 	})
 
-	fileServer := http.FileServer(http.Dir("./assets"))
 	r.Get("/dashboard-worker.js", func(w http.ResponseWriter, r *http.Request) {
 		script, err := os.ReadFile("assets/js/worker.js")
 		if err != nil {
@@ -105,9 +106,8 @@ func initRouter() http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		fmt.Fprintf(w, "const build = %q;\n%s", "kitty-assets-"+buildRevision, script)
+		fmt.Fprintf(w, "const revision = %q;\n%s", revision, script)
 	})
-	r.Handle("/assets/*", http.StripPrefix("/assets", fileServer))
 
 	return site.HostRouter(r)
 }

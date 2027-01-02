@@ -106,7 +106,7 @@
             <p id="widgetHint">Pick a project for her. As you write, she writes too.</p>
         </div>
     </div>
-    <small>Progress stays in this browser.</small>
+    <small id="widgetSync">Progress syncs across your devices.</small>
     <p id="widgetError" role="alert" hidden></p>
 </dialog>
 <dialog id="reviewDraft" aria-labelledby="reviewTitle">
@@ -176,10 +176,10 @@
 const wikiEntries = {{.Data.Wiki}} || [], wikiTargets = wikiEntries.flatMap(entry => entry.names);
 const wikiBindings = {{.Data.WikiBindings}}, missingLinks = {{.Data.Unresolved}};
 </script>
-<script src="/assets/js/overtype.min.js"></script>
-<script src="/assets/js/highlight.js"></script>
-<script src="/assets/js/wiki.js"></script>
-<script src="/assets/js/formatting.js"></script>
-<script src="/assets/js/editor.js"></script>
-<script type="module" src="/assets/js/widgets.js"></script>
+<script src="{{assets}}js/overtype.min.js"></script>
+<script src="{{assets}}js/highlight.js"></script>
+<script src="{{assets}}js/wiki.js"></script>
+<script src="{{assets}}js/formatting.js"></script>
+<script src="{{assets}}js/editor.js"></script>
+<script type="module" src="{{assets}}js/widgets.js"></script>
 {{end}}

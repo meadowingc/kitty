@@ -126,7 +126,8 @@
       const current = root.dataset.mode;
       if (mode) mode.value = current;
       if (appearance) {
-        appearance.querySelector('use').setAttribute('href', '/assets/icons.svg#' + current);
+        const icon = appearance.querySelector('use');
+        icon.setAttribute('href', icon.getAttribute('href').split('#')[0] + '#' + current);
         appearance.title = `Appearance: ${current}. Switch to ${next[current]}.`;
         appearance.setAttribute('aria-label', appearance.title);
       }

@@ -47,6 +47,19 @@ SITES_ENV = deploy.write_environment({**deploy.SETTINGS, "CSRF_AUTH_KEY": "fixtu
 
 
 class SafetyTests(unittest.TestCase):
+    def test_check_http_uses_the_signin_release(self):
+        revision = "a" * 40
+        for path in ("/assets/js/passkeys.js", f"/assets/{revision}/js/passkeys.js"):
+            with patch.object(deploy, "request", side_effect=[
+                (200, {"X-Kitty-Revision": revision}, b"ok"),
+                (200, {}, b"<html>"),
+                (200, {}, f'<html><script src="{path}"></script>'.encode()),
+                (200, {}, b"navigator.credentials"),
+                (200, {}, b"<html>"),
+            ]) as request:
+                deploy.check_http(deploy.LOCAL, revision)
+                request.assert_any_call(deploy.LOCAL + path)
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

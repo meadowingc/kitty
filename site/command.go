@@ -116,7 +116,7 @@ func checkInstall() error {
 		"assets/css/main.css", "assets/css/studio.css", "assets/css/workspace.css",
 		"assets/js/overtype.min.js", "assets/js/editor.js", "assets/js/formatting.js", "assets/js/passkeys.js",
 		"assets/js/highlight.js", "assets/js/wiki.js", "assets/js/workspace.js",
-		"assets/js/widgets.js", "assets/js/hedgewitch.js", "assets/js/moon.js", "assets/js/vignette.js",
+		"assets/js/widgets.js", "assets/js/progress.js", "assets/js/hedgewitch.js", "assets/js/moon.js", "assets/js/vignette.js",
 		"assets/css/widget.css", "assets/css/hedgewitch.css",
 		"assets/js/worker.js", "assets/js/library.js", "assets/js/sync.js", "assets/js/media.js",
 		"templates/layout.html", "templates/demo.html", "templates/dashboard/editor.html",
@@ -143,7 +143,7 @@ func checkInstall() error {
 
 func restoreSite(userID uint, src database.Source, media Tree) error {
 	return change(userID, func(tx *gorm.DB, s *database.Site) (string, bool, error) {
-		if len(s.Source.Entries) > 0 || len(s.Source.Media) > 0 || s.Remote != "" {
+		if len(s.Source.Entries) > 0 || len(s.Source.Media) > 0 || s.Source.Hedgewitch != nil || s.Remote != "" {
 			return "", false, errors.New("restore requires an empty site with no remote")
 		}
 		for k, v := range media {

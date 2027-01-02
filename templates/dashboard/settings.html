@@ -215,7 +215,7 @@
 <section id="backups">
 <h2>Files &amp; backups</h2>
 <div class="downloads">
-    <a href="/dashboard/download/source">{{template "icon" "download"}}Source ZIP <small>Markdown, settings, images, private drafts and trash</small></a>
+    <a href="/dashboard/download/source">{{template "icon" "download"}}Source ZIP <small>Markdown, settings, images, private drafts, trash and widget progress</small></a>
     {{if .Data.HasWebsite}}<a href="/dashboard/download/published">{{template "icon" "download"}}Published ZIP <small>Web and Gemini files, including unlisted pages</small></a>{{end}}
 </div>
 <p>Only optimized copies of uploaded images are kept. External images are not backed up.</p>
@@ -236,7 +236,7 @@
         <button type="button" id="copyKey">Copy public key</button>
         <p>In the repository’s Settings → Deploy keys, add this public key and allow write access. Only use it for this site. The private key stays on this server.</p>
     </div>
-    <label><input type="checkbox" name="ack"> I understand this includes drafts, trash, media and deleted content in history. A public repository exposes them to everyone.</label>
+    <label><input type="checkbox" name="ack"> I understand this includes drafts, trash, media, widget progress and deleted content in history. A public repository exposes them to everyone.</label>
     <button class="primary">Test connection &amp; {{if $s.Remote}}retry{{else}}enable{{end}} backup</button>
     {{if $s.Remote}}
     <small>Disconnecting stops future backups. Remove the key at the provider too. Existing copies are not deleted.</small>
@@ -297,10 +297,10 @@
 </div>
 {{end}}
 {{define "scripts"}}
-<script src="/assets/js/passkeys.js"></script>
-<script src="/assets/js/highlight.js"></script>
-<script src="/assets/js/types.js"></script>
-<script src="/assets/js/media.js"></script>
+<script src="{{assets}}js/passkeys.js"></script>
+<script src="{{assets}}js/highlight.js"></script>
+<script src="{{assets}}js/types.js"></script>
+<script src="{{assets}}js/media.js"></script>
 <script>
   const mirror = document.querySelector('#mirror');
   if (mirror) {

@@ -2,12 +2,16 @@ package site
 
 import (
 	"context"
+	"io/fs"
 	"kitty/constants"
 	"kitty/database"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 	"time"
 
+	"github.com/go-chi/httprate"
 	"github.com/gorilla/csrf"
 )
 
@@ -102,15 +106,59 @@ func PlaintextCSRFMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+type assetBaseKey struct{}
+
+// Serve app assets before the session and CSRF middleware. Only clean releases
+// have immutable URLs. Keep unversioned links working for older pages.
+func Assets(revision string) func(http.Handler) http.Handler {
+	base := "/assets/" + revision + "/"
+	immutable := regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(revision)
+	// A single offline installation requests the entire editor bundle. Keep
+	// static file requests out of the writer's autosave and sign-in budget.
+	files := httprate.LimitByIP(600, time.Minute)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name, versioned := strings.CutPrefix(r.URL.Path, base)
+		if !versioned {
+			name = strings.TrimPrefix(name, "/assets/")
+		}
+		w.Header().Set("Cache-Control", "no-cache")
+		if !fs.ValidPath(name) || (r.Method != "GET" && r.Method != "HEAD") {
+			http.NotFound(w, r)
+			return
+		}
+		file, err := os.Open("assets/" + name)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer file.Close()
+		info, err := file.Stat()
+		if err != nil || !info.Mode().IsRegular() {
+			http.NotFound(w, r)
+			return
+		}
+		if versioned && immutable {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
+		http.ServeContent(w, r, name, info.ModTime(), file)
+	}))
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/assets/") {
+				files.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), assetBaseKey{}, base)))
+		})
+	}
+}
+
 // Dashboard responses include private JSON, media and downloads as well as HTML.
 func NoCacheForHTML(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/assets/") {
-			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
-			w.Header().Set("Pragma", "no-cache")
-			w.Header().Set("Expires", "0")
-			w.Header().Add("Vary", "Cookie")
-		}
+		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+		w.Header().Set("Pragma", "no-cache")
+		w.Header().Set("Expires", "0")
+		w.Header().Add("Vary", "Cookie")
 		next.ServeHTTP(w, r)
 	})
 }

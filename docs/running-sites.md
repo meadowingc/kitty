@@ -27,7 +27,9 @@ Gemini uses `/<handle>/` on the configured Gemini listener.
 For [offline writing](writing.md#writing-offline), use HTTPS or localhost
 and a browser with service workers, Cache Storage, IndexedDB and Web Locks.
 Serve `/dashboard-worker.js` and `/assets/` on the application origin.
-Don't proxy-cache the dashboard or library. Sign-ins are independent per
+Release builds use `/assets/<commit>/…` for immutable files. Forward the
+full path and respect the origin's cache headers. Don't proxy-cache the
+worker, dashboard or library. Sign-ins are independent per
 device; suspension revokes all sessions but cannot erase offline copies.
 
 Registration is open by default. For a new private instance, bootstrap

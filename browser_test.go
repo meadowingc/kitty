@@ -120,6 +120,38 @@ func TestInvitationLinkInBrowser(t *testing.T) {
 	guest.MustElement(".new-entry")
 }
 
+func TestOfflineAssetUpgradeInBrowser(t *testing.T) {
+	previous := buildRevision
+	t.Cleanup(func() { buildRevision = previous })
+	buildRevision = strings.Repeat("b", 40)
+	p, app, _ := writingBrowser(t)
+	p.MustEval(`async () => {
+		const old = 'a'.repeat(40);
+		const device = await caches.open('kitty-device');
+		const path = '/dashboard/offline/editor';
+		const html = await (await fetch(path)).text();
+		const before = html.replaceAll('b'.repeat(40), old);
+		await device.put(path, new Response(before));
+		const cache = await caches.open('kitty-assets-' + old);
+		await cache.put('/assets/' + old + '/js/editor.js', new Response('old editor'));
+		await caches.open('kitty-assets-unused');
+		await navigator.serviceWorker.register('/dashboard-worker.js', {scope:'/dashboard'});
+	}`)
+	p.MustWait(`() => !!navigator.serviceWorker.controller`)
+	if !p.MustEval(`async () => {
+		const old = await fetch('/assets/' + 'a'.repeat(40) + '/js/editor.js');
+		const current = await fetch('/assets/' + 'b'.repeat(40) + '/js/editor.js');
+		return (await old.text()) === 'old editor' && (await current.text()).includes('editorReady') &&
+			!(await caches.has('kitty-assets-unused'));
+	}`).Bool() {
+		t.Fatal("worker discarded an active shell's assets or served the wrong release")
+	}
+	p.MustNavigate(app + "/dashboard/entry/new")
+	p.MustElement("#widgets").MustClick()
+	p.MustElement("#toggleHedgewitch").MustClick()
+	p.MustWait(`() => document.querySelector('#widgetDock aside')?.shadowRoot?.querySelector('#scene')?.offsetWidth > 0`)
+}
+
 func TestOfflineWelcomeInBrowser(t *testing.T) {
 	p, app, _ := writingBrowser(t)
 	p.MustSetViewport(390, 844, 1, true)
@@ -926,6 +958,52 @@ func TestHedgewitchInBrowser(t *testing.T) {
 	}
 }
 
+func TestHedgewitchAcrossDevicesInBrowser(t *testing.T) {
+	p, app, _ := writingBrowser(t)
+	p.MustEval(`() => {
+		const site = document.querySelector('meta[name=kitty-site]').content;
+		localStorage.setItem('kitty-widget:' + site + ':hedgewitch', JSON.stringify({
+			project: 'Journal entry', letters: 4995, balance: 4, owned: ['Sage'], colors: 'Sage', art: 'Moonrise'
+		}));
+	}`)
+	const widget = `document.querySelector('#widgetDock aside')`
+	open := func(page *rod.Page) {
+		t.Helper()
+		page.MustNavigate(app + "/dashboard/entry/new").MustWaitLoad()
+		page.MustElement("#widgets").MustClick()
+		page.MustElement("#toggleHedgewitch").MustClick()
+		page.MustWait(`() => !!` + widget + `.shadowRoot?.querySelector('#progress')`)
+	}
+	open(p)
+	p.MustWait(`() => document.querySelector('#widgetSync').textContent.includes('synced')`)
+	phone := p.Browser().MustIncognito().MustPage().Timeout(20 * time.Second)
+	phone.MustNavigate(app + "/signin")
+	phone.MustElement("#username").MustInput("alice")
+	phone.MustElement("#password").MustInput("hello-browser")
+	phone.MustElement("button[type=submit]").MustClick()
+	phone.MustElement(".new-entry")
+	open(phone)
+	phone.MustWait(`() => ` + widget + `.shadowRoot.querySelector('#progress').textContent === '999 / 1,000 words'`)
+	phone.MustElement("#title").MustInput("hello")
+	phone.MustWait(`() => ` + widget + `.shadowRoot.querySelector('#reward').textContent.includes('Writing complete')`)
+	phone.MustEval(`() => {
+		const root = document.querySelector('#widgetDock aside').shadowRoot;
+		root.querySelector('#wallet').click();
+		root.querySelector('.item + .item').click();
+	}`)
+	phone.MustWait(`() => document.querySelector('#widgetSync').textContent.includes('synced')`)
+	p.MustActivate().MustReload()
+	p.MustWait(`() => ` + widget + `?.shadowRoot?.querySelector('#name')?.textContent === 'Choose a project'`)
+	p.MustEval(`() => ` + widget + `.shadowRoot.querySelector('#wallet').click()`)
+	if !p.MustEval(`() => {
+		const root = document.querySelector('#widgetDock aside').shadowRoot;
+		return root.querySelector('#stars').textContent === '0' &&
+			root.querySelector('.item + .item').textContent.includes('In use') && witchProgress.read().art === 'Moonrise';
+	}`).Bool() {
+		t.Fatal("another browser's reward, ink or art was lost on reload")
+	}
+}
+
 func TestWidgetWindowInBrowser(t *testing.T) {
 	p, app, _ := writingBrowser(t)
 	p.MustSetViewport(1280, 800, 1, false)
@@ -983,6 +1061,34 @@ func TestOfflineHedgewitchInBrowser(t *testing.T) {
 	if !p.MustEval(`() => document.querySelector('#paper textarea').value === 'hello' && document.documentElement.scrollWidth <= innerWidth`).Bool() {
 		t.Fatal("offline widget lost writing or overflowed the viewport")
 	}
+	p.MustEval(`() => {
+		const send = window.fetch;
+		window.batches = [];
+		window.fetch = async (url, options) => {
+			const response = await send(url, options);
+			if (String(url).startsWith('/dashboard/hedgewitch') && options?.method === 'POST' && response.ok) {
+				batches.push(options.body.get('batch'));
+				if (batches.length === 1) throw new TypeError('Lost acknowledgement');
+			}
+			return response;
+		};
+	}`)
+	disconnect(false)
+	p.MustWait(`() => batches.length === 1`)
+	p.MustElement("#paper textarea").MustInput("again")
+	p.MustEval(`() => window.dispatchEvent(new Event('online'))`)
+	p.MustWait(`() => document.querySelector('#widgetSync').textContent.includes('synced')`)
+	if !p.MustEval(`() => batches[0] === batches[1] && !batches.join('').match(/hello|again/)`).Bool() {
+		t.Fatal("retry changed the saved batch or included draft text")
+	}
+	if got := p.MustEval(`async () => {
+		const site = document.querySelector('#writer').dataset.site;
+		const response = await fetch('/dashboard/hedgewitch', {headers: {'X-Kitty-Site': site}});
+		return (await response.json()).state;
+	}`); got.Get("letters").Int() != 10 {
+		t.Fatalf("unexpected progress after reconnect: %v", got)
+	}
+	p.MustWait(`() => document.querySelector('#status').textContent === 'Saved'`)
 }
 
 func TestWorkspaceInBrowser(t *testing.T) {

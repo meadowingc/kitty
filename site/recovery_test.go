@@ -31,6 +31,7 @@ func TestGitAndStaticRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := uuid.NewString()
+	run, device := uuid.NewString(), uuid.NewString()
 	var site database.Site
 	checkpoint := func() {
 		t.Helper()
@@ -44,6 +45,11 @@ func TestGitAndStaticRecovery(t *testing.T) {
 	checkpoint()
 	for i, body := range []string{"published", "unfinished\n\n"} {
 		err := change(user.ID, func(tx *gorm.DB, s *database.Site) (string, bool, error) {
+			s.Source.Hedgewitch = &database.Hedgewitch{
+				Project: "Journal entry", Run: run, Letters: 4321, Balance: 9,
+				Art: "Moonrise", Colors: "Blackberry", Owned: []string{"Sage", "Blackberry"},
+			}
+			s.Source.WidgetReceipts = map[string]uint64{device: 1}
 			r := database.Revision{Type: "post", ID: id, Title: "Writing", Path: "writing", Body: body}
 			if err := s.Source.SaveDraft(r, uint64(i*2)); err != nil {
 				return "", false, err
@@ -92,6 +98,9 @@ func TestGitAndStaticRecovery(t *testing.T) {
 	if src.Entries[id].Draft.Body != "unfinished\n\n" || src.Entries[id].Live.Body != "published" {
 		t.Fatal("wrong revisions")
 	}
+	if src.Hedgewitch == nil || src.Hedgewitch.Run != run || src.Hedgewitch.Letters != 4321 || src.WidgetReceipts != nil {
+		t.Fatal("Git must preserve the manuscript but not device receipts")
+	}
 	output := filepath.Join(tmp, "output")
 	if err := Command([]string{"build", checkout, output, "https://new.example"}); err != nil {
 		t.Fatal(err)
@@ -110,7 +119,7 @@ func TestGitAndStaticRecovery(t *testing.T) {
 	}
 	for _, name := range []string{"html/writing/index.html", "gemini/writing/index.gmi", "html/feed.xml"} {
 		body, err := os.ReadFile(filepath.Join(output, name))
-		if err != nil || !bytes.Contains(body, []byte("published")) || strings.Contains(string(body), "unfinished") {
+		if err != nil || !bytes.Contains(body, []byte("published")) || strings.Contains(string(body), "unfinished") || bytes.Contains(body, []byte(run)) {
 			t.Fatalf("%s: %v %s", name, err, body)
 		}
 	}
@@ -121,6 +130,13 @@ func TestGitAndStaticRecovery(t *testing.T) {
 	t.Setenv("KITTY_REQUIRE_DATABASE", "true")
 	if err := Command([]string{"restore", checkout, "bob"}); err != nil {
 		t.Fatal(err)
+	}
+	var restored database.Site
+	if err := database.GetDB().Where("user_id=?", other.ID).First(&restored).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got := restored.Source.Hedgewitch; got == nil || got.Colors != "Blackberry" || got.Balance != 9 || got.Art != "Moonrise" {
+		t.Fatalf("lost widget state on restore: %+v", got)
 	}
 	if err := Command([]string{"restore", checkout, "bob"}); err == nil {
 		t.Fatal("overwrote non-empty site")

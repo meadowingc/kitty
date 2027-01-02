@@ -18,25 +18,25 @@
       window.addEventListener('storage', e => { if (e.key === modeKey) applyMode(e.newValue); });
     </script>
     <title>{{template "title" .}} · Kitty</title>
-    <link rel="icon" href="/assets/kitty.svg">
-    <link rel="stylesheet" href="/assets/css/main.css">
-    <link rel="stylesheet" href="/assets/css/studio.css">
+    <link rel="icon" href="{{assets}}kitty.svg">
+    <link rel="stylesheet" href="{{assets}}css/main.css">
+    <link rel="stylesheet" href="{{assets}}css/studio.css">
     {{if .Global.CurrentUser}}
     <meta name="kitty-site" content="{{if .Global.Dashboard}}{{with .Data.Site}}{{.Repository}}{{end}}{{end}}" {{if .Global.Shell}}data-shell{{end}}>
     {{end}}
     {{if .Global.Dashboard}}
     <meta name="theme-color" content="#302d44">
-    <link rel="manifest" href="/assets/kitty.webmanifest">
-    <link rel="apple-touch-icon" href="/assets/kitty-192.png">
-    <link rel="stylesheet" href="/assets/css/workspace.css">
-    <script src="/assets/js/workspace.js"></script>
+    <link rel="manifest" href="{{assets}}kitty.webmanifest">
+    <link rel="apple-touch-icon" href="{{assets}}kitty-192.png">
+    <link rel="stylesheet" href="{{assets}}css/workspace.css">
+    <script src="{{assets}}js/workspace.js"></script>
     {{end}}
 </head>
 <body class="{{block "page" .}}{{end}}">
 <a class="skip" href="#main">Skip to content</a>
 <header class="masthead">
   <div class="wrap bar">
-    <a class="brand" href="{{if .Global.Shell}}/dashboard{{else}}/{{end}}"><img src="/assets/kitty.svg" alt="" width="40" height="40">Kitty</a>
+    <a class="brand" href="{{if .Global.Shell}}/dashboard{{else}}/{{end}}"><img src="{{assets}}kitty.svg" alt="" width="40" height="40">Kitty</a>
     {{if .Global.CurrentUser}}
     <nav class="primary bar" aria-label="Workspace">
         <a href="/dashboard" {{if or (eq .Global.Page "dashboard/dashboard") (eq .Global.Page "dashboard/editor")}}aria-current="page"{{end}}>{{template "icon" "pen"}}Writing</a>
@@ -75,13 +75,17 @@
     <a href="https://codeberg.org/meadowingc/kitty">Source {{template "icon" "out"}}</a>
 </footer>
 {{if .Global.CurrentUser}}
-<script src="/assets/js/sync.js"></script>
-<script src="/assets/js/library.js"></script>
+<script src="{{assets}}js/sync.js"></script>
+<script src="{{assets}}js/library.js"></script>
+{{if .Global.Dashboard}}{{with .Data.Site}}
+<script id="witchData" type="application/json">{"projects":{{$.Global.Projects}},"inks":{{$.Global.Inks}},"state":{{.Source.Hedgewitch}}}</script>
+<script src="{{assets}}js/progress.js"></script>
+{{end}}{{end}}
 {{end}}
 {{block "scripts" .}}{{end}}
 </body>
 </html>
-{{define "icon"}}<svg aria-hidden="true" class="icon" width="18" height="18"><use href="/assets/icons.svg#{{.}}"></use></svg>{{end}}
+{{define "icon"}}<svg aria-hidden="true" class="icon" width="18" height="18"><use href="{{assets}}icons.svg#{{.}}"></use></svg>{{end}}
 {{define "entryFilters"}}
 <div class="entry-filters">
     <label class="search">{{template "icon" "search"}}<input id="filter" type="search" aria-label="Search entries" placeholder="Search"></label>
@@ -96,7 +100,7 @@
     <option value="auto">Auto (follow device)</option><option value="light">Light</option><option value="dark">Dark</option>
 </select>
 {{end}}
-{{define "art"}}<img class="illustration" src="/assets/reading.svg" width="520" height="380" alt="">{{end}}
+{{define "art"}}<img class="illustration" src="{{assets}}reading.svg" width="520" height="380" alt="">{{end}}
 {{define "snippetGuide"}}
 <details>
     <summary>Lua examples and reference</summary>

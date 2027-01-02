@@ -1,6 +1,6 @@
 @font-face {
     font-family: Departure;
-    src: url('/assets/fonts/DepartureMono-Regular.woff2') format('woff2');
+    src: url('../fonts/DepartureMono-Regular.woff2') format('woff2');
     font-display: swap;
 }
 
@@ -238,7 +238,7 @@
     --raised: inset 1px 1px #fffef5, inset -1px -1px #565957, inset -2px -2px #a2a398;
     --inset: inset 1px 1px #656960, 1px 1px #fffef5;
     --title-bar: linear-gradient(90deg, #154762, #226a76 70%, #2b706b);
-    --wallpaper: #87c5e1 url('/assets/workspace-day.svg');
+    --wallpaper: #87c5e1 url('../workspace-day.svg');
     --edge: #555954; --button: var(--paper); --pressed: #c1d4d5; --pressed-ink: #113f51; --hover: #eae8de;
     --document: var(--panel); --row: #eeefe8; --stripe: var(--panel);
 }
@@ -248,7 +248,7 @@
     --raised: inset 1px 1px #a49b8b, inset -1px -1px #111, inset -2px -2px #282523;
     --inset: inset 1px 1px #171514, 1px 1px #756d63;
     --title-bar: linear-gradient(90deg, #375c54, #526e65 70%, #40584f);
-    --wallpaper: #192342 url('/assets/workspace-night.svg');
+    --wallpaper: #192342 url('../workspace-night.svg');
     --edge: #151516; --button: #433f3a; --pressed: #252321; --pressed-ink: #f4dfa4; --hover: #58524b;
     --document: #19191a; --row: #1f201f; --stripe: #181a19;
 }

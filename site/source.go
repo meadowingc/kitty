@@ -117,6 +117,9 @@ func readSource(root fs.FS) (database.Source, Tree, error) {
 	if src.Version != 1 || len(src.Types) == 0 || dec.Decode(new(any)) != io.EOF {
 		return src, nil, errors.New("unsupported source format")
 	}
+	if src.Hedgewitch != nil && !validWitch(src.Hedgewitch) {
+		return src, nil, errors.New("invalid Hedgewitch progress")
+	}
 	if src.Redirects == nil {
 		src.Redirects = map[string]string{}
 	}
